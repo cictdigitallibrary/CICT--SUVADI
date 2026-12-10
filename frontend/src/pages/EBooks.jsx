@@ -16,7 +16,8 @@ const API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 const PROJECT_TEAM = [
   { photo: 'director.jpg', role: 'திட்டத் தலைமையும் ஒருங்கிணைப்பும்', name: 'பேராசிரியர் இரா. சந்திரசேகரன்', designation: 'இயக்குநர்' },
   { photo: 'venki.jpg', role: 'திட்ட ஆக்கம்', name: 'முனைவர் இரா. வெங்கடேசன்', designation: 'இளநிலை ஆராய்ச்சி அலுவலர்' },
-  { photo: 'ams.jpg', role: 'தொழில்நுட்ப வடிவமைப்பு', name: 'திரு. அ. முருக சுவாமிநாதன்', designation: 'நிரலாளர்' },
+  // src: a photo in the website's own public/images folder (instead of the server's images/team)
+  { photo: 'ams.jpg', src: '/images/Murugaswaminathan.jpg', role: 'தொழில்நுட்ப வடிவமைப்பு', name: 'திரு. அ. முருக சுவாமிநாதன்', designation: 'நிரலாளர்' },
 ];
 
 
@@ -51,7 +52,7 @@ function ProjectTeam({ title }) {
           >
             <div className="absolute top-0 left-0 w-full h-[3px] rounded-t-lg bg-gradient-to-r from-maroon via-gold to-maroon" />
             <img
-              src={`${API}/images/team/${m.photo}`}
+              src={m.src || `${API}/images/team/${m.photo}`}
               alt={m.name}
               width={112}
               height={132}
@@ -189,7 +190,7 @@ const EBooks = () => {
             {/* Gold top accent */}
             <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-maroon via-gold to-maroon" />
 
-            <div lang="ta" className="p-4 sm:p-8 md:p-12 lg:p-16 max-h-[70vh] overflow-y-auto scrollbar-custom">
+            <div lang="ta" className="p-3 sm:p-8 md:p-12 lg:p-16 max-h-[70vh] overflow-y-auto scrollbar-custom">
             <style>{`
               .scrollbar-custom::-webkit-scrollbar { width: 6px; }
               .scrollbar-custom::-webkit-scrollbar-track { background: rgba(201,151,59,0.05); }
@@ -219,7 +220,7 @@ const EBooks = () => {
                 <div className="space-y-6 text-stone/80 tamil-body leading-loose text-[15px] text-justify">
                   {/* Introduction window — admin Page Content → E-Books (each heading = a box) */}
                   {splitByHeading(intro.body).map((sec, i) => (
-                    <div key={i} className="bg-[#FAF8F2] border border-gold/20 rounded-lg p-4 sm:p-6 md:p-8">
+                    <div key={i} className="bg-[#FAF8F2] border border-gold/20 rounded-lg p-3 sm:p-6 md:p-8">
                       {sec.title && (
                         <>
                           <div className="flex items-center gap-2 mb-4">

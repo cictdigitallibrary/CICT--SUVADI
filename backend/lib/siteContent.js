@@ -45,7 +45,7 @@ const HERO_MOBILE = {
 };
 const BANNER_SLOTS = {
   'home.hero': {
-    page: 'Home', section: 'Top banner (hero)', defaultImage: '/images/bg/home_hero_final.png',
+    page: 'Home', section: 'Top banner (hero)', defaultImage: '/images/bg/home_hero_parchment.jpg',
     desktop: { ...PANORAMA, fit: 'stretch', note: 'Shown at 1920:555 on every screen size; the image is fitted to that box exactly (heading text is drawn over the centre).' },
     mobile: null,
     text: [{ key: 'title', label: 'Heading' }, { key: 'subtitle', label: 'Sub-heading' }],

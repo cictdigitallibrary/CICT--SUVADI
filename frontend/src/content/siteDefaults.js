@@ -183,7 +183,7 @@ export function builtInValue(def) {
 
 // Built-in banner images and texts (placements and sizes: backend lib/siteContent.js)
 export const BANNERS = {
-  'home.hero': { image: '/images/bg/home_hero_final.png', text: {
+  'home.hero': { image: '/images/bg/home_hero_parchment.jpg', text: {
     title: { ta: 'சுவடியியல் புலம்', en: 'Faculty of Manuscriptology' },
     subtitle: { ta: 'செம்மொழித் தமிழாய்வு மத்திய நிறுவனம்', en: 'Central Institute of Classical Tamil' } } },
   'search.hero': { image: '/images/bg/search-hero-panoramic.png', text: {

@@ -70,8 +70,8 @@ function SearchIntro({ html }) {
           {groups.map((g, gi) => (
             <div key={gi} className="flex flex-col gap-2">
               {g.map((x, xi) => xi === 0
-                ? <RichText key={xi} as="p" className="search-intro-p !mb-0" html={x.html} />
-                : <RichText key={xi} as="p" className="search-intro-p !mb-0 text-maroon/70 ml-5 text-[0.95em]" html={x.html.replace(/^\s*<small>|<\/small>\s*$/gi, '')} />)}
+                ? <RichText key={xi} as="p" className="search-intro-p !mb-0" html={x.html} justify />
+                : <RichText key={xi} as="p" className="search-intro-p !mb-0 text-maroon/70 ml-5 text-[0.95em]" html={x.html.replace(/^\s*<small>|<\/small>\s*$/gi, '')} justify />)}
             </div>
           ))}
         </div>,
@@ -100,7 +100,7 @@ function SearchIntro({ html }) {
     } else {
       const afterTable = i > 0 && blocks[i - 1].tag === 'table';
       const last = i === blocks.length - 1;
-      out.push(<RichText key={i} as="p" className={`search-intro-p${afterTable ? ' mt-8' : ''}${last ? ' mb-0' : ''}`} html={b.html} />);
+      out.push(<RichText key={i} as="p" className={`search-intro-p${afterTable ? ' mt-8' : ''}${last ? ' mb-0' : ''}`} html={b.html} justify />);
     }
   }
   return out;

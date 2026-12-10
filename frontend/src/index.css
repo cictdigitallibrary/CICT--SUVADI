@@ -331,9 +331,27 @@ a {
    The image itself determines the container height.
    No forced height, no viewport units, no clamp tricks.
 ═══════════════════════════════════════════════════════ */
-.home-hero {
+/* The frame spans the page; the banner inside keeps the picture's proportions and is never
+   taller than the window below the fixed navbar (120px), so the whole picture is always in
+   view. When that makes it narrower than the page, the sides show the same parchment,
+   blurred (--hero-bg is set in Home.jsx). */
+.home-hero-frame {
   position: relative;
   width: 100%;
+  overflow: hidden;
+  background: #1A0303;
+}
+.home-hero-frame::before {
+  content: '';
+  position: absolute;
+  inset: -40px;
+  background: var(--hero-bg) center / cover no-repeat;
+  filter: blur(28px) brightness(0.92);
+}
+.home-hero {
+  position: relative;
+  width: min(100%, calc((100svh - 120px) * 1718 / 916));
+  margin: 0 auto;
   /* overflow-hidden set via Tailwind class on the element itself */
 }
 
@@ -346,26 +364,14 @@ a {
     linear-gradient(to bottom, rgba(15, 5, 0, 0.06) 0%, transparent 16%, transparent 82%, rgba(15, 5, 0, 0.07) 100%);
 }
 
-/* Phones (below 640px): a taller banner. The box takes the banner image's own
-   proportions (1600 × 853) instead of the flat 1920:555 panorama, so the picture is not
-   squeezed and the heading is easier to read. Tablets and desktops are unchanged. */
-@media (max-width: 639px) {
-  .home-hero {
-    aspect-ratio: 1600 / 853 !important;
-    max-height: 260px;               /* no sudden jump next to the 640px tablet size */
-    background-size: cover !important;
-  }
-  /* Text inside the clear parchment band between the palm leaves, words kept whole */
-  .home-hero-safe { max-width: 38% !important; padding-left: 0 !important; padding-right: 0 !important; }
-  .home-hero-heading { padding-left: 0 !important; padding-right: 0 !important; }
-  .home-hero-title { font-size: clamp(14px, 4.4vw, 18px) !important; }
-  .home-hero-subtitle { font-size: clamp(11px, 3.2vw, 13px) !important; }
-  .home-hero-title, .home-hero-subtitle { word-break: normal !important; overflow-wrap: normal !important; }
-  /* English: longer words ("Manuscriptology", capitals of the institute name) — a little
-     smaller so every line stays between the palm leaves */
-  html[lang="en"] .home-hero-title { font-size: clamp(11px, 3.4vw, 15px) !important; }
-  html[lang="en"] .home-hero-subtitle { font-size: clamp(8px, 2.3vw, 10.5px) !important; letter-spacing: 0 !important; }
-}
+/* Hero text, on every screen size: sized in cqw (% of the banner's width — the banner is a
+   size container, see Home.jsx), so the heading keeps the same proportion and place on the
+   parchment at any width. Whole words only. A floor keeps it readable on small phones. */
+.home-hero-title { font-size: max(17px, 5.4cqw); word-break: normal; overflow-wrap: normal; }
+.home-hero-subtitle { font-size: max(11px, 2.7cqw); letter-spacing: 0.02em; word-break: normal; overflow-wrap: normal; }
+/* English: longer words ("Manuscriptology", the institute name in capitals) */
+html[lang="en"] .home-hero-title { font-size: max(14px, 4.2cqw); }
+html[lang="en"] .home-hero-subtitle { font-size: max(9px, 2.1cqw); letter-spacing: 0; }
 
 /* ── Reduce the giant py-40 padding (10rem each side → 2rem) ── */
 .home-hero .py-40 {
@@ -1406,14 +1412,15 @@ footer.bg-stone>div {
      words, so no line shows a wide gap (Chrome, Edge, Firefox; others ignore it).
    The last line of a paragraph stays left-aligned. */
 .text-justify,
+/* Justified with whole words by utils/justify.js (RichText justify): never letters spread
+   apart (no inter-character justification), never hyphens */
 .faculty-article-p,
 .search-intro-p {
   text-align: justify;
   text-align-last: left;
-  text-justify: inter-character;
-  -webkit-hyphens: auto;
-  hyphens: auto;
-  overflow-wrap: break-word;
+  -webkit-hyphens: manual;
+  hyphens: manual;
+  overflow-wrap: normal;
 }
 
 /* Paragraphs justified by utils/justify.js. The script chooses where the lines break (whole
@@ -1533,8 +1540,10 @@ html { scrollbar-gutter: stable; }
 }
 
 @media (max-width: 640px) {
+  /* Phones: the widest text column the card allows, so justified lines hold more words
+     and their spaces stay narrow */
   .faculty-article-card {
-    padding: 28px 18px;
+    padding: 24px 12px;
   }
 
   .faculty-article-corner {
@@ -1543,7 +1552,7 @@ html { scrollbar-gutter: stable; }
   }
 
   .faculty-article-p {
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     line-height: 1.85;
     margin-bottom: 1.3rem;
   }
@@ -1733,7 +1742,7 @@ html { scrollbar-gutter: stable; }
 
 @media (max-width: 640px) {
   .search-intro-card {
-    padding: 24px 16px;
+    padding: 24px 12px;
   }
 
   .search-intro-table-wrap {

@@ -290,24 +290,29 @@ const Home = () => {
       {/* ══════════════════════════════════════════
           SECTION 1 ▸ HERO
       ══════════════════════════════════════════ */}
-      <section
-        className="home-hero relative w-full overflow-hidden bg-[#1A0303]"
+      {/* The banner is shown whole at every screen size: the box has the picture's own
+          proportions (1718 × 916), so nothing is cropped, zoomed or stretched. The text is
+          sized in container units (cqw = % of the banner's width), so it keeps the same place
+          and proportion on the parchment on phones, tablets and desktops (index.css).
+          On wide screens the banner is no taller than the window below the navbar; the
+          space beside it shows a soft, blurred extension of the same parchment. */}
+      <section className="home-hero-frame" style={{ '--hero-bg': `url('${heroBg}')` }}>
+      <div
+        className="home-hero relative overflow-hidden"
         style={{
           backgroundImage: `url('${heroBg}')`,
           backgroundSize: '100% 100%',
           backgroundPosition: 'center center',
           backgroundRepeat: 'no-repeat',
-          aspectRatio: '1920 / 555',
+          aspectRatio: '1718 / 916',
+          containerType: 'inline-size',
         }}
       >
 
-        {/* Gold accent line at the bottom edge */}
-        <div className="absolute bottom-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-gold/60 to-transparent" />
-
-        {/* ── Hero text & buttons ──────────────────────────────────────────
-            Absolutely covers the same space as the image.
-            Content is constrained to the clean parchment centre zone
-            (between the two palm-leaf manuscripts on left/right).         */}
+        {/* ── Hero text ────────────────────────────────────────────────────
+            Absolutely covers the same space as the image. Content stays in the
+            clear parchment centre: between the top and bottom ornamental
+            dividers, clear of the corner flourishes.                        */}
         <div
           style={{
             position: 'absolute',
@@ -322,20 +327,17 @@ const Home = () => {
           <div
             className="home-hero-safe"
             style={{
-              /* Keep content inside the safe 50% centre band to clear the side manuscript graphics */
-              width: '100%',
-              maxWidth: 'min(50%, 600px)',
+              /* The clear centre of the parchment: the corner flourishes take ~23% on each side */
+              width: '56%',
               textAlign: 'center',
               pointerEvents: 'auto',
-              paddingLeft: '1.5rem',
-              paddingRight: '1.5rem',
             }}
           >
             <motion.div
               initial={{ opacity: 0, y: 40 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem' }}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2.4cqw' }}
             >
 
               {/* Fixed-Width Heading Container (Matches safe center zone) */}
@@ -346,20 +348,16 @@ const Home = () => {
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  paddingLeft: '1rem',
-                  paddingRight: '1rem',
                 }}
               >
                 {/* Main title (Secondary Heading) */}
                 <motion.h1
                   className="home-hero-title tamil-heading text-maroon italic"
                   style={{
-                    fontSize: 'clamp(12px, 2.2vw, 2.2rem)',
                     textShadow: '0 2px 20px rgba(201,151,59,0.15)',
                     lineHeight: '1.2',
                     margin: 0,
                     whiteSpace: 'normal',
-                    wordBreak: 'break-word',
                   }}
                   initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5, duration: 1 }}
                 >
@@ -370,14 +368,11 @@ const Home = () => {
                 <motion.h2
                   className="home-hero-subtitle tamil-heading text-maroon italic uppercase"
                   style={{
-                    fontSize: language === 'ta' ? 'clamp(10px, 1.8vw, 1.7rem)' : 'clamp(10px, 2vw, 1.9rem)',
                     textShadow: '0 2px 15px rgba(201,151,59,0.15)',
-                    marginTop: '0.25rem',
+                    marginTop: '0.6cqw',
                     marginBottom: 0,
-                    letterSpacing: '0.02em',
                     lineHeight: '1.3',
                     whiteSpace: 'normal',
-                    wordBreak: 'break-word',
                   }}
                   initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 1 }}
                 >
@@ -403,14 +398,9 @@ const Home = () => {
             </motion.div>
           </div>
         </div>
-
-        {/* Scroll indicator */}
-        <div className="absolute bottom-4 left-0 w-full flex justify-center" style={{ pointerEvents: 'none' }}>
-          <motion.div animate={{ y: [0, 10, 0] }} transition={{ repeat: Infinity, duration: 2.5 }} className="flex flex-col items-center gap-2">
-            <span className="font-cinzel text-[8px] tracking-[0.6em] uppercase font-bold text-gold/40">Scroll</span>
-            <motion.div className="w-[1px] h-8 bg-gradient-to-b from-gold/60 to-transparent" />
-          </motion.div>
-        </div>
+      </div>
+        {/* Gold accent line at the bottom edge */}
+        <div className="absolute bottom-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-gold/60 to-transparent" />
       </section>
 
       {/* ══════════════════════════════════════════
