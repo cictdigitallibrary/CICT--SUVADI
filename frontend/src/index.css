@@ -331,28 +331,19 @@ a {
    The image itself determines the container height.
    No forced height, no viewport units, no clamp tricks.
 ═══════════════════════════════════════════════════════ */
-/* The frame spans the page; the banner inside keeps the picture's proportions and is never
-   taller than the window below the fixed navbar (120px), so the whole picture is always in
-   view. When that makes it narrower than the page, the sides show the same parchment,
-   blurred (--hero-bg is set in Home.jsx). */
-.home-hero-frame {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  background: #1A0303;
-}
-.home-hero-frame::before {
-  content: '';
-  position: absolute;
-  inset: -40px;
-  background: var(--hero-bg) center / cover no-repeat;
-  filter: blur(28px) brightness(0.92);
-}
 .home-hero {
   position: relative;
-  width: min(100%, calc((100svh - 120px) * 1718 / 916));
-  margin: 0 auto;
+  width: 100%;
   /* overflow-hidden set via Tailwind class on the element itself */
+}
+
+/* Laptops (wide but short screens): the banner takes at most half of the window's height,
+   so the page below it is in view. Large desktop screens keep the full panorama height. */
+@media (min-width: 1024px) and (max-height: 900px) {
+  .home-hero {
+    aspect-ratio: auto !important;
+    height: min(calc(100vw * 555 / 1920), 50svh);
+  }
 }
 
 .home-hero-overlay {
@@ -364,14 +355,26 @@ a {
     linear-gradient(to bottom, rgba(15, 5, 0, 0.06) 0%, transparent 16%, transparent 82%, rgba(15, 5, 0, 0.07) 100%);
 }
 
-/* Hero text, on every screen size: sized in cqw (% of the banner's width — the banner is a
-   size container, see Home.jsx), so the heading keeps the same proportion and place on the
-   parchment at any width. Whole words only. A floor keeps it readable on small phones. */
-.home-hero-title { font-size: max(17px, 5.4cqw); word-break: normal; overflow-wrap: normal; }
-.home-hero-subtitle { font-size: max(11px, 2.7cqw); letter-spacing: 0.02em; word-break: normal; overflow-wrap: normal; }
-/* English: longer words ("Manuscriptology", the institute name in capitals) */
-html[lang="en"] .home-hero-title { font-size: max(14px, 4.2cqw); }
-html[lang="en"] .home-hero-subtitle { font-size: max(9px, 2.1cqw); letter-spacing: 0; }
+/* Phones (below 640px): a taller banner. The box takes the banner image's own
+   proportions (1600 × 853) instead of the flat 1920:555 panorama, so the picture is not
+   squeezed and the heading is easier to read. Tablets and desktops are unchanged. */
+@media (max-width: 639px) {
+  .home-hero {
+    aspect-ratio: 1600 / 853 !important;
+    max-height: 260px;               /* no sudden jump next to the 640px tablet size */
+    background-size: cover !important;
+  }
+  /* Text inside the clear parchment band between the palm leaves, words kept whole */
+  .home-hero-safe { max-width: 38% !important; padding-left: 0 !important; padding-right: 0 !important; }
+  .home-hero-heading { padding-left: 0 !important; padding-right: 0 !important; }
+  .home-hero-title { font-size: clamp(14px, 4.4vw, 18px) !important; }
+  .home-hero-subtitle { font-size: clamp(11px, 3.2vw, 13px) !important; }
+  .home-hero-title, .home-hero-subtitle { word-break: normal !important; overflow-wrap: normal !important; }
+  /* English: longer words ("Manuscriptology", capitals of the institute name) — a little
+     smaller so every line stays between the palm leaves */
+  html[lang="en"] .home-hero-title { font-size: clamp(11px, 3.4vw, 15px) !important; }
+  html[lang="en"] .home-hero-subtitle { font-size: clamp(8px, 2.3vw, 10.5px) !important; letter-spacing: 0 !important; }
+}
 
 /* ── Reduce the giant py-40 padding (10rem each side → 2rem) ── */
 .home-hero .py-40 {
