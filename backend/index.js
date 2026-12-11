@@ -1101,6 +1101,10 @@ app.use('/api/admin', adminAuth);
 // the book / manuscript / e-book modules below are not involved)
 require('./lib/siteContent')(app, { db, STORAGE_PATH, sniffFile, jwt, JWT_SECRET, multer });
 
+// Feedback form (Contact page and /feedback; replaces the Google Form) and the admin
+// Feedback tab: its own table and routes. The public POST /api/feedback is outside /api/admin.
+require('./lib/feedback')(app, { db });
+
 // ── DASHBOARD STATS ──────────────────────────────────────────────────────────
 app.get('/api/admin/dashboard-stats', async (req, res) => {
   try {

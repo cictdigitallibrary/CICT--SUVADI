@@ -14,6 +14,7 @@ import {
   BookOpen, MessageSquare, Eye, TrendingUp, Database,
   Scroll, Shield, ChevronDown, ChevronUp, RotateCcw,
   ExternalLink, FileIcon, Info, PenSquare, Image as ImageIcon,
+  MessageCircle, Download,
 } from 'lucide-react';
 import PageContentManager from '../admin/PageContentManager';
 import BannerManager from '../admin/BannerManager';
@@ -269,6 +270,11 @@ const AdminPortal = () => {
   /* Contact detail modal */
   const [contactDetail, setContactDetail] = useState(null);
 
+  /* Feedback (website feedback form): detail modal, unread filter, unread count */
+  const [feedbackDetail, setFeedbackDetail] = useState(null);
+  const [fbUnreadOnly, setFbUnreadOnly] = useState(false);
+  const [fbUnread, setFbUnread] = useState(0);
+
   const tabs = [
     { id: 'dashboard',     name: 'Dashboard',     icon: LayoutDashboard, label: 'கட்டுப்பாடு' },
     { id: 'books',         name: 'Books',          icon: Book,            label: 'நூல்கள்' },
@@ -280,6 +286,7 @@ const AdminPortal = () => {
     { id: 'ebook-editions', name: 'E-book Editions', icon: BookOpen,      label: 'மின்நூல் பதிப்புகள்' },
     { id: 'team',          name: 'Team Members',   icon: UserCheck,       label: 'குழுவினர்' },
     { id: 'contacts',      name: 'Contacts',       icon: MessageSquare,   label: 'தொடர்பு' },
+    { id: 'feedback',      name: 'Feedback',       icon: MessageCircle,   label: 'கருத்துக்கள்' },
     { id: 'users',         name: 'Users',          icon: Shield,          label: 'உள்நுழைவு விவரங்கள்' },
     { id: 'page-content',  name: 'Page Content',   icon: PenSquare,       label: 'பக்க உள்ளடக்கம்' },
     { id: 'banners',       name: 'Banners',        icon: ImageIcon,       label: 'பதாகைகள்' },
@@ -327,18 +334,27 @@ const AdminPortal = () => {
 
   /* reset page+search on tab change */
   useEffect(() => {
-    setPage(1); setSearch(''); setShowTrash(false);
+    setPage(1); setSearch(''); setShowTrash(false); setFbUnreadOnly(false);
   }, [activeTab]);
+
+  // Unread feedback count for the sidebar badge (the Feedback tab also updates it)
+  const fetchFeedbackUnread = async () => {
+    if (!sessionStorage.getItem('adminAuthToken')) return;
+    try { const r = await axios.get(`${API}/feedback`, { params: { limit: 1 } }); setFbUnread(r.data.unread || 0); }
+    catch { /* the badge is optional; the Feedback tab shows any error */ }
+  };
 
   /* main data fetch */
   useEffect(() => {
     if (activeTab === 'dashboard') { fetchDashStats(); return; }
     fetchData();
-  }, [activeTab, page, dSearch, showTrash]);
+  }, [activeTab, page, dSearch, showTrash, fbUnreadOnly]);
 
   const fetchDashStats = async () => {
     try { const r = await axios.get(`${API}/dashboard-stats`); setDashStats(r.data); } catch {}
+    fetchFeedbackUnread();
   };
+
 
   const fetchChartData = useCallback(async () => {
     setChartLoading(true);
@@ -363,7 +379,9 @@ const AdminPortal = () => {
         : activeTab === 'team' ? 'team' : activeTab;
       const params = { page, limit: limit, search: dSearch };
       if (activeTab === 'songs') params.trash = showTrash ? '1' : '0';
+      if (activeTab === 'feedback' && fbUnreadOnly) params.unread = '1';
       const r = await axios.get(`${API}/${ep}`, { params });
+      if (activeTab === 'feedback') setFbUnread(r.data.unread || 0);
       if (r.data.rows !== undefined) {
         setData(r.data.rows);
         setTotal(r.data.total);
@@ -540,6 +558,27 @@ const AdminPortal = () => {
 
   const markContactRead = id => runAction(() => axios.put(`${API}/contacts/${id}/read`));
 
+  const setFeedbackRead = (id, read = true) => runAction(() => axios.put(`${API}/feedback/${id}/read`, { read }));
+  const openFeedback = item => {
+    setFeedbackDetail({ ...item, is_read: true });
+    if (!item.is_read) setFeedbackRead(item.id);   // opening a response marks it read
+  };
+  const [fbExporting, setFbExporting] = useState(false);
+  const exportFeedback = async () => {
+    setFbExporting(true);
+    try {
+      const params = { search: dSearch };
+      if (fbUnreadOnly) params.unread = '1';
+      const r = await axios.get(`${API}/feedback/export`, { params, responseType: 'blob' });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement('a');
+      a.href = url; a.download = `suvadi-feedback-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) { window.alert(errorText(err)); }
+    finally { setFbExporting(false); }
+  };
+
   /* ── active tab meta ── */
   const activeMeta = tabs.find(t => t.id === activeTab) || tabs[0];
 
@@ -586,6 +625,9 @@ const AdminPortal = () => {
                 </div>
               </div>
               <div className="flex items-center gap-1">
+                {tab.id === 'feedback' && fbUnread > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-gold text-maroon text-[9px] font-black flex items-center justify-center" title={`${fbUnread} unread`}>{fbUnread}</span>
+                )}
                 {activeTab === tab.id && <ChevronRight className="w-3.5 h-3.5 text-gold/60" />}
               </div>
             </button>
@@ -641,7 +683,7 @@ const AdminPortal = () => {
               </button>
             )}
             {/* Admin accounts are not created from the panel */}
-            {activeTab !== 'dashboard' && activeTab !== 'users' && !SITE_TABS.has(activeTab) && !showTrash && (
+            {activeTab !== 'dashboard' && activeTab !== 'users' && activeTab !== 'feedback' && !SITE_TABS.has(activeTab) && !showTrash && (
               <button onClick={openCreate}
                 className="flex items-center gap-2 bg-maroon text-white px-5 py-2.5 rounded-xl hover:bg-maroon-dark transition-all shadow-md shadow-maroon/15 hover:scale-105 active:scale-95">
                 <Plus className="w-4 h-4" />
@@ -889,12 +931,80 @@ const AdminPortal = () => {
             </div>
           )}
 
+          {/* ══ FEEDBACK (website feedback form) ══ */}
+          {activeTab === 'feedback' && (
+            <div className="bg-white rounded-2xl shadow-sm border border-stone/5 overflow-hidden">
+              <SearchBar value={search} onChange={v => { setSearch(v); setPage(1); }} placeholder="Search name, email, institute, comment…">
+                <label className="flex items-center gap-2 text-[11px] font-bold text-stone/50 cursor-pointer select-none">
+                  <input type="checkbox" checked={fbUnreadOnly} onChange={e => { setFbUnreadOnly(e.target.checked); setPage(1); }}
+                    className="w-3.5 h-3.5 accent-maroon" />
+                  Unread only{fbUnread > 0 ? ` (${fbUnread})` : ''}
+                </label>
+                <button onClick={exportFeedback} disabled={fbExporting || !total}
+                  className="ml-auto flex items-center gap-2 px-4 py-2.5 rounded-xl border border-stone/15 text-[10px] font-bold uppercase tracking-wider text-stone/60 hover:text-maroon hover:border-maroon/25 transition-all disabled:opacity-40">
+                  <Download className="w-3.5 h-3.5" />
+                  {fbExporting ? 'Preparing…' : 'Download CSV'}
+                </button>
+              </SearchBar>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-stone/[0.025]">
+                    <tr>
+                      <Th />
+                      <Th>Name · Email · Cell</Th>
+                      <Th>Designation · Institute</Th>
+                      <Th>Comment</Th>
+                      <Th>Date</Th>
+                      <Th className="text-right">Actions</Th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone/5">
+                    {loading || !data.length
+                      ? <EmptyRow cols={6} loading={loading} msg={fbUnreadOnly ? 'No unread feedback.' : 'No feedback yet.'} />
+                      : data.map(item => (
+                        <tr key={item.id} onClick={() => openFeedback(item)}
+                          className={`group hover:bg-ivory transition-colors cursor-pointer ${!item.is_read ? 'bg-gold/[0.04]' : ''}`}>
+                          <Td><div className={`w-2 h-2 rounded-full ${!item.is_read ? 'bg-gold' : 'bg-stone/15'}`} title={item.is_read ? 'Read' : 'Unread'} /></Td>
+                          <Td>
+                            <span className={`text-xs text-maroon block max-w-[220px] truncate ${!item.is_read ? 'font-black' : 'font-bold'}`}>{item.name}</span>
+                            <span className="text-[10px] text-stone/50 block max-w-[220px] truncate">{item.email}{item.phone ? ` · ${item.phone}` : ''}</span>
+                          </Td>
+                          <Td>
+                            <span className="text-xs text-stone/70 block max-w-[180px] truncate">{item.designation}</span>
+                            <span className="text-[10px] text-stone/40 block max-w-[180px] truncate">{item.institution}</span>
+                          </Td>
+                          <Td><span className="text-xs text-stone/60 block max-w-[170px] min-[1360px]:max-w-[260px] truncate">{item.comment}</span></Td>
+                          <Td>
+                            <span className="text-[10px] text-stone/50 whitespace-nowrap block">{new Date(item.created_at).toLocaleDateString('en-IN')}</span>
+                            <span className="text-[10px] text-stone/35 whitespace-nowrap block">{new Date(item.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
+                          </Td>
+                          <Td className="text-right">
+                            <div className="flex items-center justify-end gap-1.5" onClick={e => e.stopPropagation()}>
+                              <button onClick={() => openFeedback(item)}
+                                className="p-2 bg-stone/5 text-stone/50 rounded-lg hover:bg-maroon hover:text-white transition-all" title="View">
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => handleDelete(item.id, `Delete the feedback from ${item.name}? This cannot be undone.`)}
+                                className="p-2 bg-red-50 text-red-500 rounded-lg hover:bg-red-500 hover:text-white transition-all" title="Delete">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </Td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pager page={page} totalPages={totalPages} onPage={setPage} total={total} limit={limit} />
+            </div>
+          )}
+
           {/* ══ ALL OTHER TABS ══ */}
           {/* ══ WEBSITE CONTENT ══ */}
           {activeTab === 'page-content' && <PageContentManager />}
           {activeTab === 'banners' && <BannerManager />}
 
-          {activeTab !== 'dashboard' && activeTab !== 'contacts' && !SITE_TABS.has(activeTab) && (
+          {activeTab !== 'dashboard' && activeTab !== 'contacts' && activeTab !== 'feedback' && !SITE_TABS.has(activeTab) && (
             <div className="bg-white rounded-2xl shadow-sm border border-stone/5 overflow-hidden">
               <SearchBar value={search} onChange={v => { setSearch(v); setPage(1); }}
                 placeholder={activeTab === 'songs'
@@ -1156,6 +1266,59 @@ const AdminPortal = () => {
                   )}
                   <button onClick={() => setContactDetail(null)}
                     className="flex-1 bg-stone/5 text-stone/40 py-2.5 rounded-xl font-black text-[11px] uppercase tracking-widest hover:bg-stone/10 transition-all">
+                    Close
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ══ FEEDBACK DETAIL MODAL ══ */}
+      <AnimatePresence>
+        {feedbackDetail && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => setFeedbackDetail(null)} className="absolute inset-0 bg-ink/75 backdrop-blur-sm" />
+            <motion.div initial={{ scale: 0.94, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.94, opacity: 0 }}
+              className="bg-white w-full max-w-xl max-h-[90vh] rounded-2xl shadow-2xl relative z-10 overflow-hidden flex flex-col">
+              <div className="bg-maroon px-7 py-5 text-white flex items-center justify-between shrink-0">
+                <div className="min-w-0">
+                  <p className="font-cinzel font-bold text-lg truncate">{feedbackDetail.name}</p>
+                  <p className="text-[10px] opacity-50">{new Date(feedbackDetail.created_at).toLocaleString('en-IN')}</p>
+                </div>
+                <button onClick={() => setFeedbackDetail(null)} className="p-2 bg-white/10 hover:bg-white/20 rounded-xl transition-all shrink-0">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-7 space-y-4 overflow-y-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[
+                    ['மின்னஞ்சல் / Email', feedbackDetail.email, `mailto:${feedbackDetail.email}`],
+                    ['அலைபேசி / Cell No', feedbackDetail.phone || '—', feedbackDetail.phone ? `tel:${feedbackDetail.phone}` : null],
+                    ['பணி நிலை / Designation', feedbackDetail.designation],
+                    ['நிறுவனம் / Institute', feedbackDetail.institution],
+                  ].map(([label, value, href]) => (
+                    <div key={label} className="min-w-0">
+                      <p className="text-[10px] font-black text-stone/35 uppercase tracking-widest mb-1">{label}</p>
+                      {href
+                        ? <a href={href} className="text-sm font-bold text-maroon hover:text-gold break-words">{value}</a>
+                        : <p className="text-sm font-bold text-maroon break-words">{value}</p>}
+                    </div>
+                  ))}
+                </div>
+                <div>
+                  <p className="text-[10px] font-black text-stone/35 uppercase tracking-widest mb-2">கருத்து / Comment</p>
+                  <p className="text-sm text-stone/75 leading-relaxed whitespace-pre-wrap break-words bg-stone/[0.03] rounded-xl p-4">{feedbackDetail.comment}</p>
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button onClick={() => { setFeedbackRead(feedbackDetail.id, false); setFeedbackDetail(null); }}
+                    className="flex-1 bg-gold/15 text-maroon py-2.5 rounded-xl font-black text-[11px] uppercase tracking-widest hover:bg-gold/30 transition-all">
+                    Mark as Unread
+                  </button>
+                  <button onClick={() => setFeedbackDetail(null)}
+                    className="flex-1 bg-stone/5 text-stone/50 py-2.5 rounded-xl font-black text-[11px] uppercase tracking-widest hover:bg-stone/10 transition-all">
                     Close
                   </button>
                 </div>

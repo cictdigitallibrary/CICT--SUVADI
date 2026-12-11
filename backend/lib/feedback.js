@@ -1,0 +1,184 @@
+/**
+ * feedback.js — the website's own feedback form (Contact page and /feedback), which
+ * replaces the embedded Google Form, and the admin Feedback tab.
+ *
+ * Fields are those of the Google Form it replaces:
+ *   பெயர் / Name *, மின்னஞ்சல் முகவரி / Email id *, அலைபேசி எண் / Cell No,
+ *   பணி நிலை / Designation *, நிறுவனம் / Institute/Organisation *, கருத்து / Comment *
+ *
+ * Its own table (`feedback`); nothing else is read or written.
+ *
+ * Public:  POST /api/feedback
+ * Admin:   GET /api/admin/feedback, GET /api/admin/feedback/export (CSV),
+ *          PUT /api/admin/feedback/:id/read, DELETE /api/admin/feedback/:id
+ *          (registered after the /api/admin sign-in check in index.js)
+ */
+const { extractIp } = require('../analytics');
+
+const LIMITS = { name: 200, email: 254, phone: 20, designation: 200, institution: 300, comment: 5000 };
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+// Per-visitor limit against floods: at most 5 submissions in 10 minutes from one address
+const WINDOW_MS = 10 * 60 * 1000, MAX_PER_WINDOW = 5;
+const recent = new Map();   // ip → [timestamps]
+function overLimit(ip) {
+  const now = Date.now();
+  const list = (recent.get(ip) || []).filter(t => now - t < WINDOW_MS);
+  if (list.length >= MAX_PER_WINDOW) { recent.set(ip, list); return true; }
+  list.push(now); recent.set(ip, list);
+  if (recent.size > 5000) {   // keep memory bounded
+    for (const [k, v] of recent) if (!v.some(t => now - t < WINDOW_MS)) recent.delete(k);
+  }
+  return false;
+}
+
+/** Trimmed text with control characters removed (line breaks kept for the comment) */
+function clean(v, keepNewlines = false) {
+  if (typeof v !== 'string') return '';
+  const s = keepNewlines
+    ? v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '')
+    : v.replace(/[\u0000-\u001F\u007F]/g, ' ');
+  return s.trim();
+}
+
+/** Returns { values } or { error: { ta, en } } */
+function validate(body) {
+  const b = body || {};
+  const v = {
+    name: clean(b.name),
+    email: clean(b.email),
+    phone: clean(b.phone).replace(/[\s\-()]/g, ''),
+    designation: clean(b.designation),
+    institution: clean(b.institution),
+    comment: clean(b.comment, true),
+  };
+  const missing = ['name', 'email', 'designation', 'institution', 'comment'].filter(k => !v[k]);
+  if (missing.length) return { error: { ta: 'அனைத்துக் கட்டாயப் புலங்களையும் நிரப்பவும்.', en: 'Please fill in all required fields.' }, fields: missing };
+  for (const k of Object.keys(LIMITS)) {
+    if (v[k].length > LIMITS[k]) return { error: { ta: 'உள்ளீடு மிக நீளமாக உள்ளது.', en: 'An entry is too long.' }, fields: [k] };
+  }
+  if (!EMAIL.test(v.email)) return { error: { ta: 'சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.', en: 'Please enter a valid email address.' }, fields: ['email'] };
+  if (v.phone && !/^\+?\d{6,15}$/.test(v.phone)) return { error: { ta: 'அலைபேசி எண்ணில் எண்கள் மட்டும் இருக்க வேண்டும்.', en: 'The cell number should contain digits only.' }, fields: ['phone'] };
+  return { values: v };
+}
+
+function csvCell(v) {
+  let s = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // stop spreadsheet formulas
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+
+module.exports = function registerFeedback(app, { db }) {
+  db.query(`CREATE TABLE IF NOT EXISTS feedback (
+      id          SERIAL PRIMARY KEY,
+      name        TEXT NOT NULL,
+      email       TEXT NOT NULL,
+      phone       TEXT,
+      designation TEXT NOT NULL,
+      institution TEXT NOT NULL,
+      comment     TEXT NOT NULL,
+      language    TEXT,
+      is_read     BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`)
+    .then(() => db.query('CREATE INDEX IF NOT EXISTS feedback_created_at_idx ON feedback (created_at DESC)'))
+    .catch(e => console.error('Feedback table ensure error:', e.message));
+
+  // ── Public: submit ──────────────────────────────────────────────────────────
+  app.post('/api/feedback', async (req, res) => {
+    try {
+      const body = req.body || {};
+      // Hidden field that people never see or fill; automated form-fillers do
+      if (typeof body.website === 'string' && body.website.trim()) return res.json({ success: true });
+
+      const r = validate(body);
+      if (r.error) return res.status(400).json({ error: r.error.en, error_ta: r.error.ta, fields: r.fields });
+
+      if (overLimit(extractIp(req) || 'unknown')) {
+        return res.status(429).json({
+          error: 'Too many submissions. Please try again in a few minutes.',
+          error_ta: 'பல முறை அனுப்பப்பட்டுள்ளது. சில நிமிடங்கள் கழித்து மீண்டும் முயலவும்.',
+        });
+      }
+      const v = r.values;
+      const language = body.language === 'ta' || body.language === 'en' ? body.language : null;
+      await db.query(
+        `INSERT INTO feedback (name, email, phone, designation, institution, comment, language)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [v.name, v.email, v.phone || null, v.designation, v.institution, v.comment, language]
+      );
+      res.json({ success: true });
+    } catch (e) {
+      console.error('[feedback] save failed:', e.message);
+      res.status(500).json({ error: 'Could not save your feedback. Please try again.', error_ta: 'உங்கள் கருத்தைச் சேமிக்க இயலவில்லை. மீண்டும் முயலவும்.' });
+    }
+  });
+
+  // ── Admin ───────────────────────────────────────────────────────────────────
+  function whereClause(q) {
+    const params = [], cond = [];
+    const search = typeof q.search === 'string' ? q.search.trim() : '';
+    if (search) {
+      params.push(`%${search}%`);
+      const p = `$${params.length}`;
+      cond.push(`(name ILIKE ${p} OR email ILIKE ${p} OR phone ILIKE ${p} OR designation ILIKE ${p} OR institution ILIKE ${p} OR comment ILIKE ${p})`);
+    }
+    if (q.unread === '1') cond.push('is_read = false');
+    return { where: cond.length ? `WHERE ${cond.join(' AND ')}` : '', params };
+  }
+
+  app.get('/api/admin/feedback', async (req, res) => {
+    try {
+      const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+      const { where, params } = whereClause(req.query);
+      const [rows, count, unread] = await Promise.all([
+        db.query(`SELECT * FROM feedback ${where} ORDER BY created_at DESC, id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+          [...params, limit, (page - 1) * limit]),
+        db.query(`SELECT COUNT(*)::int AS c FROM feedback ${where}`, params),
+        db.query('SELECT COUNT(*)::int AS c FROM feedback WHERE is_read = false'),
+      ]);
+      res.json({ rows: rows.rows, total: count.rows[0].c, unread: unread.rows[0].c });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // All matching feedback as a CSV file (opens in Excel with Tamil intact)
+  app.get('/api/admin/feedback/export', async (req, res) => {
+    try {
+      const { where, params } = whereClause(req.query);
+      const { rows } = await db.query(`SELECT * FROM feedback ${where} ORDER BY created_at DESC, id DESC`, params);
+      const head = ['Date', 'Name', 'Email', 'Cell No', 'Designation', 'Institute/Organisation', 'Comment', 'Read'];
+      const lines = [head.map(csvCell).join(',')].concat(rows.map(r => [
+        new Date(r.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+        r.name, r.email, r.phone, r.designation, r.institution, r.comment, r.is_read ? 'Yes' : 'No',
+      ].map(csvCell).join(',')));
+      const stamp = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="suvadi-feedback-${stamp}.csv"`);
+      res.send('﻿' + lines.join('\r\n'));
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.put('/api/admin/feedback/:id/read', async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!id) return res.status(400).json({ error: 'Invalid id' });
+      const read = !(req.body && req.body.read === false);
+      const r = await db.query('UPDATE feedback SET is_read = $1 WHERE id = $2', [read, id]);
+      if (!r.rowCount) return res.status(404).json({ error: 'Feedback not found' });
+      res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.delete('/api/admin/feedback/:id', async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!id) return res.status(400).json({ error: 'Invalid id' });
+      const r = await db.query('DELETE FROM feedback WHERE id = $1', [id]);
+      if (!r.rowCount) return res.status(404).json({ error: 'Feedback not found' });
+      res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+};
+
+module.exports.validate = validate;

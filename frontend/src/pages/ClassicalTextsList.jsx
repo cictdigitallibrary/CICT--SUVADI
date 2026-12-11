@@ -21,7 +21,7 @@ const ClassicalTextsList = () => {
     <div className="min-h-screen selection:bg-maroon selection:text-white" style={{ background: '#FAF8F2' }}>
 
       {/* ── Hero Banner ── */}
-      <header className="relative pt-44 pb-28 overflow-hidden selection:bg-white selection:text-maroon">
+      <header className="relative pt-[148px] pb-10 md:pt-44 md:pb-28 overflow-hidden selection:bg-white selection:text-maroon">
         <div
           className="absolute inset-0"
           style={{ background: 'linear-gradient(160deg, #1A0303 0%, #3D0707 40%, #5C1A08 75%, #1A0303 100%)' }}
@@ -43,12 +43,12 @@ const ClassicalTextsList = () => {
         </div>
 
         {/* Left illustration */}
-        <div className="absolute left-[2%] md:left-[4%] top-1/2 -translate-y-1/2 w-[35vw] md:w-[22vw] max-w-[300px] min-w-[120px] pointer-events-none select-none z-0 xl:z-10 opacity-30 xl:opacity-100">
+        <div className="absolute left-[2%] md:left-[4%] lg:left-[5.5%] top-1/2 -translate-y-1/2 hidden lg:block w-[35vw] md:w-[22vw] lg:w-[17vw] max-w-[300px] min-w-[120px] pointer-events-none select-none z-0 xl:z-10 opacity-30 xl:opacity-100">
           <img src="/images/book_transparent.png" alt="" className="w-full h-auto object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.4)]" />
         </div>
 
         {/* Right illustration */}
-        <div className="absolute right-[2%] md:right-[4%] top-1/2 -translate-y-1/2 w-[35vw] md:w-[20vw] max-w-[260px] min-w-[120px] pointer-events-none select-none z-0 xl:z-10 opacity-10 xl:opacity-25">
+        <div className="absolute right-[2%] md:right-[4%] top-1/2 -translate-y-1/2 hidden lg:block w-[35vw] md:w-[20vw] lg:w-[16vw] max-w-[260px] min-w-[120px] pointer-events-none select-none z-0 xl:z-10 opacity-10 xl:opacity-25">
           <img src="/images/temple_transparent.png" alt="" className="w-full h-auto object-contain" />
         </div>
 
@@ -80,7 +80,7 @@ const ClassicalTextsList = () => {
 
             {/* Title */}
             <h1
-              className="text-white font-bold tracking-wide animate-fade-in"
+              className="text-white font-bold tracking-wide lg:!text-[clamp(2.25rem,3.9vw,4.2rem)] animate-fade-in"
               style={{
                 fontFamily: '"Noto Sans Tamil", sans-serif',
                 fontSize: 'clamp(2rem, 5vw, 4.2rem)',

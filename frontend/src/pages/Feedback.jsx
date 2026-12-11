@@ -1,13 +1,14 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useLanguage } from '../context/LanguageContext';
+import FeedbackForm from '../components/FeedbackForm';
 
 const Feedback = () => {
   const { t } = useLanguage();
 
   return (
     <div className="pt-32 pb-20 bg-ivory min-h-screen selection:bg-maroon selection:text-white">
-      <div className="container mx-auto px-6 max-w-5xl">
+      <div className="container mx-auto px-6 max-w-3xl">
         
         {/* Header */}
         <header className="mb-12 text-center">
@@ -30,7 +31,7 @@ const Feedback = () => {
           </motion.div>
         </header>
 
-        {/* Embedded Form Container */}
+        {/* Feedback form */}
         <motion.div
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -50,19 +51,8 @@ const Feedback = () => {
             </div>
           </div>
 
-          {/* Safe iFrame loading */}
-          <div className="relative w-full h-[1200px] md:h-[1000px] bg-white">
-            <iframe
-              src="https://docs.google.com/forms/d/e/1FAIpQLSd9mUjE2zM44gMYpM3Lthq2SeQT8HHFKxNmbnkKM51ufojMwA/viewform?embedded=true"
-              width="100%"
-              height="100%"
-              frameBorder="0"
-              marginHeight="0"
-              marginWidth="0"
-              className="absolute inset-0"
-            >
-              {t('ஏற்றப்படுகிறது...', 'Loading scholar form...')}
-            </iframe>
+          <div className="p-6 md:p-12 bg-white">
+            <FeedbackForm />
           </div>
 
           <div className="p-6 bg-maroon text-center">
@@ -75,7 +65,7 @@ const Feedback = () => {
         {/* Support Section */}
         <div className="mt-16 text-center">
            <p className="tamil-body text-stone/40 text-sm italic font-medium">
-             {t('உங்களுக்கு ஏதேனும் சிக்கல் ஏற்பட்டால் suvadi@cict.in என்ற மின்னஞ்சலுக்கு நேரடியாக எழுதவும்.', 'If you encounter any technical difficulty with the form, please write directly to suvadi@cict.in.')}
+             {t('உங்களுக்கு ஏதேனும் சிக்கல் ஏற்பட்டால் suvadi@cict.in என்ற மின்னஞ்சலுக்கு நேரடியாக எழுதவும்.', 'If you have any difficulty with the form, please write directly to suvadi@cict.in.')}
            </p>
         </div>
       </div>

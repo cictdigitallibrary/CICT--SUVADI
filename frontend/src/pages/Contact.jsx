@@ -6,6 +6,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useBanner } from '../content/SiteContentProvider';
 import PageHero from '../components/PageHero';
 import { useImageRetry } from '../utils/imageRetry';
+import FeedbackForm from '../components/FeedbackForm';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -175,25 +176,11 @@ const Contact = () => {
             <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-maroon via-gold to-maroon rounded-t-[20px]" />
 
             <div className="p-8 md:p-12 relative z-10">
-              <h3 className="tamil-heading text-2xl text-maroon mb-10 italic">
+              <h3 className="tamil-heading text-2xl text-maroon mb-8 italic">
                 {t('கருத்துக்கள் - பதிவு', 'Submit Feedback')}
               </h3>
 
-              <iframe
-                src="https://docs.google.com/forms/d/e/1FAIpQLSd9mUjE2zM44gMYpM3Lthq2SeQT8HHFKxNmbnkKM51ufojMwA/viewform?embedded=true"
-                width="100%"
-                height="720"
-                frameBorder="0"
-                marginHeight="0"
-                marginWidth="0"
-                loading="lazy"
-                title="Feedback Form"
-                style={{
-                  border: "none",
-                  borderRadius: "16px",
-                  background: "transparent"
-                }}
-              />
+              <FeedbackForm />
             </div>
           </motion.div>
         </div>
