@@ -26,16 +26,10 @@ const readSize = (file) => new Promise((resolve) => {
   img.onerror = () => { resolve(null); URL.revokeObjectURL(url); };
   img.src = url;
 });
+// Any image size is accepted (no file-size or dimension limits); only a file that is not an
+// image is refused. The server says when the proportion or width differs from the recommended one.
 function preCheck(spec, size) {
   if (!size) return { error: 'This file could not be read as an image.' };
-  if (spec.ratioTolerance != null) {
-    const want = spec.width / spec.height, got = size.width / size.height;
-    if (Math.abs(got - want) / want > spec.ratioTolerance) {
-      return { error: `This placement needs ${spec.width} × ${spec.height} pixels (proportion ${want.toFixed(2)}:1). Your image is ${size.width} × ${size.height} (${got.toFixed(2)}:1) and would be distorted. Please resize / crop it to ${spec.width} × ${spec.height}.` };
-    }
-  }
-  const minWidth = spec.minWidth || Math.round(spec.width * 0.6);
-  if (size.width < minWidth) return { error: `Your image is only ${size.width} pixels wide; at least ${minWidth} are needed (recommended ${spec.width} × ${spec.height}).` };
   return {};
 }
 
@@ -95,11 +89,9 @@ function SpecLine({ icon: Icon, title, spec }) {
       <Icon className="w-4 h-4 shrink-0 text-gold mt-0.5" />
       <div>
         <b className="text-stone/80">{title}: </b>
-        {spec.ratioTolerance != null
-          ? <>required <b className="text-maroon">{spec.width} × {spec.height} px</b> (proportion {(spec.width / spec.height).toFixed(2)}:1, at least {spec.minWidth || Math.round(spec.width * 0.6)} px wide). </>
-          : <>recommended <b className="text-maroon">{spec.width} × {spec.height} px</b>, at least {spec.minWidth} px wide. </>}
-        {spec.note}
-        <span className="block text-stone/40">JPEG, PNG or WebP, up to 15 MB.</span>
+        recommended <b className="text-maroon">{spec.width} × {spec.height} px</b>
+        {spec.ratioTolerance != null && <> (proportion {(spec.width / spec.height).toFixed(2)}:1)</>}. {spec.note}
+        <span className="block text-stone/40">JPEG, PNG or WebP, any size.</span>
       </div>
     </div>
   );
@@ -155,7 +147,6 @@ function BannerSlot({ slot, onChanged }) {
     if (!file) return;
     const spec = slot[variant];
     if (!/\.(jpe?g|png|webp)$/i.test(file.name)) { setMsg({ tone: 'error', text: 'Banners must be JPEG, PNG or WebP images.' }); return; }
-    if (file.size > 15 * 1024 * 1024) { setMsg({ tone: 'error', text: 'Banner images can be at most 15 MB.' }); return; }
     const check = preCheck(spec, await readSize(file));
     if (check.error) { setMsg({ tone: 'error', text: check.error }); return; }
     run(`upload:${variant}`, async () => {

@@ -318,7 +318,6 @@ function ListEditor({ value, onChange }) {
 }
 
 // People of the Team page: photo, post and name of each member, in display order
-const MAX_PHOTO_MB = 8;
 const emptyMember = () => ({ photo: '', name_ta: '', name_en: '', title_ta: '', title_en: '' });
 function MembersEditor({ value, onChange }) {
   const rows = value.rows;
@@ -335,7 +334,6 @@ function MembersEditor({ value, onChange }) {
   const upload = async (i, file) => {
     if (!file) return;
     if (!/\.(jpe?g|png|webp)$/i.test(file.name)) { setNotes(n => ({ ...n, [i]: { tone: 'error', text: 'Choose a JPEG, PNG or WebP image.' } })); return; }
-    if (file.size > MAX_PHOTO_MB * 1024 * 1024) { setNotes(n => ({ ...n, [i]: { tone: 'error', text: `The photo is larger than ${MAX_PHOTO_MB} MB.` } })); return; }
     setUploading(i);
     try {
       const fd = new FormData(); fd.append('image', file);

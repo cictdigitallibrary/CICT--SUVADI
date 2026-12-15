@@ -70,9 +70,16 @@ const WEBINC_PATH  = path.join(__dirname, '..', 'webinc');
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors());
 app.use(morgan('dev'));
-// Page Content saves carry up to 300 KB of text per language (lib/siteContent.js MAX_BODY);
-// the default 100 KB JSON limit would refuse a long section before it reached the route.
-app.use('/api/admin/site-content', express.json({ limit: '1mb' }));
+// Page Content and Banners have no size limits, so their saves may be large. The default
+// 100 KB JSON limit would refuse a long section before it reached the route. The large
+// allowance is only for signed-in admins (checked here, before the body is read); any other
+// request keeps the normal limit, so no one can send huge bodies without signing in.
+const contentJson = express.json({ limit: '1gb' });
+app.use(['/api/admin/site-content', '/api/admin/site-banners'], (req, res, next) => {
+  const token = String(req.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  try { jwt.verify(token, JWT_SECRET); } catch { return next(); }
+  return contentJson(req, res, next);
+});
 app.use(express.json());
 
 // The live IIS server refuses PUT and DELETE itself (405, "Allow: GET, HEAD, OPTIONS,

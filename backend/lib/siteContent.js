@@ -96,21 +96,16 @@ BANNER_SLOTS['ebook.10'] = {
 
 // ── Limits ───────────────────────────────────────────────────────────────────
 const KEY = /^[a-z0-9][a-z0-9._-]{0,79}$/;
-const MAX_FIELD = 4000;          // characters in a plain-text field
-const MAX_TITLE = 600;
-const MAX_BODY = 300 * 1024;     // characters of HTML per language per section
-const MAX_ROWS = 500;
-const MAX_FIELDS = 60;
-const MAX_BANNER_BYTES = 15 * 1024 * 1024;
+// No limits on the length of texts, the number of rows / fields / members, or the file size
+// and dimensions of images: whatever the admin enters or uploads is accepted. (Dimensions
+// that differ from the recommended ones only give a warning.)
 const BANNER_FILE = /^banner_[a-z0-9._-]+_\d+_[a-f0-9]{8}\.(jpg|png|webp)$/;
 const PHOTO_FILE = /^photo_\d+_[a-f0-9]{8}\.(jpg|png|webp)$/;
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-const MAX_MEMBERS = 100;
-const PHOTO_SPEC = { width: 600, height: 720, minWidth: 200 };   // shown in a 1 : 1.2 frame (cover)
+const PHOTO_SPEC = { width: 600, height: 720 };   // recommended; shown in a 1 : 1.2 frame (cover)
 const PHOTO_PATH = /^(\/images\/(?!.*\.\.)[A-Za-z0-9_./-]{1,200}\.(jpe?g|png|webp|gif)|\/api\/site-banners\/file\/photo_\d+_[a-f0-9]{8}\.(jpg|png|webp))$/i;
 
 // ── Text sanitising ──────────────────────────────────────────────────────────
-const plain = (v, max) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').slice(0, max);
+const plain = (v) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 
 const ALLOWED_TAGS = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'small', 'ul', 'ol', 'li', 'a', 'h3', 'h4', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
 const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'svg', 'math', 'head', 'title', 'meta', 'link', 'form', 'textarea', 'select', 'button', 'input']);
@@ -144,41 +139,36 @@ function sanitizeHtml(html) {
 const KINDS = new Set(['section', 'fields', 'list', 'members']);
 function cleanSection(v) {
   if (!v || typeof v !== 'object') throw bad('Invalid section');
-  const bt = String(v.body_ta ?? ''), be = String(v.body_en ?? '');
-  if (bt.length > MAX_BODY || be.length > MAX_BODY) throw bad('The text is too long');
-  return { title_ta: plain(v.title_ta, MAX_TITLE), title_en: plain(v.title_en, MAX_TITLE), body_ta: sanitizeHtml(bt), body_en: sanitizeHtml(be) };
+  return { title_ta: plain(v.title_ta), title_en: plain(v.title_en), body_ta: sanitizeHtml(v.body_ta), body_en: sanitizeHtml(v.body_en) };
 }
 function cleanFields(v) {
   if (!v || typeof v !== 'object' || !v.values || typeof v.values !== 'object') throw bad('Invalid fields');
   const names = Object.keys(v.values);
-  if (names.length > MAX_FIELDS) throw bad('Too many fields');
   const values = {};
   for (const n of names) {
     if (!KEY.test(n)) throw bad('Invalid field name');
-    values[n] = { ta: plain(v.values[n]?.ta, MAX_FIELD), en: plain(v.values[n]?.en, MAX_FIELD) };
+    values[n] = { ta: plain(v.values[n]?.ta), en: plain(v.values[n]?.en) };
   }
   return { values };
 }
 const ROW_TYPES = new Set(['heading', 'subheading', 'item', 'gap']);
 function cleanList(v) {
   if (!v || typeof v !== 'object' || !Array.isArray(v.rows)) throw bad('Invalid list');
-  if (v.rows.length > MAX_ROWS) throw bad(`At most ${MAX_ROWS} rows`);
   return {
-    title_ta: plain(v.title_ta, MAX_TITLE), title_en: plain(v.title_en, MAX_TITLE),
+    title_ta: plain(v.title_ta), title_en: plain(v.title_en),
     rows: v.rows.map((r) => {
       const type = ROW_TYPES.has(r?.type) ? r.type : 'item';
-      return type === 'gap' ? { type } : { type, ta: plain(r.ta, MAX_TITLE), en: plain(r.en, MAX_TITLE) };
+      return type === 'gap' ? { type } : { type, ta: plain(r.ta), en: plain(r.en) };
     }),
   };
 }
 function cleanMembers(v) {
   if (!v || typeof v !== 'object' || !Array.isArray(v.rows)) throw bad('Invalid team list');
-  if (v.rows.length > MAX_MEMBERS) throw bad(`At most ${MAX_MEMBERS} members`);
   return {
     rows: v.rows.map((r) => {
       const photo = String(r?.photo ?? '').trim();
       if (photo && !PHOTO_PATH.test(photo)) throw bad('Invalid photo');
-      return { photo, name_ta: plain(r?.name_ta, MAX_TITLE), name_en: plain(r?.name_en, MAX_TITLE), title_ta: plain(r?.title_ta, MAX_TITLE), title_en: plain(r?.title_en, MAX_TITLE) };
+      return { photo, name_ta: plain(r?.name_ta), name_en: plain(r?.name_en), title_ta: plain(r?.title_ta), title_en: plain(r?.title_en) };
     }),
   };
 }
@@ -186,8 +176,8 @@ const CLEAN = { section: cleanSection, fields: cleanFields, list: cleanList, mem
 function cleanBannerText(slot, v) {
   const out = {};
   for (const t of BANNER_SLOTS[slot].text) {
-    out[`${t.key}_ta`] = plain(v?.[`${t.key}_ta`], MAX_FIELD);
-    out[`${t.key}_en`] = plain(v?.[`${t.key}_en`], MAX_FIELD);
+    out[`${t.key}_ta`] = plain(v?.[`${t.key}_ta`]);
+    out[`${t.key}_en`] = plain(v?.[`${t.key}_en`]);
   }
   return out;
 }
@@ -220,19 +210,18 @@ function imageSize(buf) {
   return null;
 }
 
-// Check an image against a placement's size rules. Returns { error } or { warning? }.
+// Compare an image with a placement's recommended size. Any size is accepted; a different
+// proportion or a smaller width only gives a warning. Returns { error } (not an image) or { warning? }.
 function checkBannerSize(spec, size) {
   if (!size || !size.width || !size.height) return { error: 'Could not read the image size' };
   const { width, height } = size;
   if (spec.ratioTolerance != null) {
     const want = spec.width / spec.height, got = width / height;
     if (Math.abs(got - want) / want > spec.ratioTolerance) {
-      return { error: `This placement needs an image of ${spec.width} × ${spec.height} pixels (proportion ${(want).toFixed(2)}:1). The uploaded image is ${width} × ${height} (${got.toFixed(2)}:1), which would be distorted or cropped. Please resize or crop it to ${spec.width} × ${spec.height}.` };
+      return { warning: `Uploaded. Note: this placement is shown at ${spec.width} × ${spec.height} (proportion ${want.toFixed(2)}:1); this image is ${width} × ${height} (${got.toFixed(2)}:1), so it may look stretched or cropped. Check the preview before publishing.` };
     }
   }
-  const minWidth = spec.minWidth || Math.round(spec.width * 0.6);
-  if (width < minWidth) return { error: `The image is only ${width} pixels wide; at least ${minWidth} are needed (recommended ${spec.width} × ${spec.height}).` };
-  if (width < spec.width) return { warning: `The image is ${width} × ${height}; ${spec.width} × ${spec.height} is recommended, so it may look slightly soft on large screens.` };
+  if (width < spec.width) return { warning: `Uploaded. Note: the image is ${width} × ${height}; ${spec.width} × ${spec.height} is recommended, so it may look soft on large screens.` };
   return {};
 }
 
@@ -449,14 +438,14 @@ module.exports = function registerSiteContent(app, { db, STORAGE_PATH, sniffFile
       destination: (req, file, cb) => fs.mkdir(BANNER_DIR, { recursive: true }, (err) => cb(err, BANNER_DIR)),
       filename: (req, file, cb) => cb(null, `incoming_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.tmp`),
     }),
-    limits: { fileSize: MAX_PHOTO_BYTES, files: 1 },
+    limits: { files: 1 },
     fileFilter: (req, file, cb) => (/\.(jpe?g|png|webp)$/i.test(file.originalname)
       ? cb(null, true) : cb(bad('Photos must be JPEG, PNG or WebP images'))),
   }).single('image');
 
   app.post('/api/admin/site-content-photo', (req, res, next) => photoUpload(req, res, (err) => {
     if (!err) return next();
-    const message = err.code === 'LIMIT_FILE_SIZE' ? `Photos can be at most ${MAX_PHOTO_BYTES / 1024 / 1024} MB` : err.message;
+    const message = err.message;
     res.status(400).json({ error: message });
   }), route(async (req, res) => {
     const tmp = req.file && req.file.path;
@@ -470,7 +459,6 @@ module.exports = function registerSiteContent(app, { db, STORAGE_PATH, sniffFile
       let n; try { ({ bytesRead: n } = await fh.read(head, 0, head.length, 0)); } finally { await fh.close(); }
       const size = imageSize(head.subarray(0, n));
       if (!size || !size.width || !size.height) throw bad('Could not read the image size');
-      if (size.width < PHOTO_SPEC.minWidth) throw bad(`The photo is only ${size.width} pixels wide; at least ${PHOTO_SPEC.minWidth} are needed (recommended ${PHOTO_SPEC.width} × ${PHOTO_SPEC.height}).`);
       const ratio = size.height / size.width;
       let warning = null;
       if (ratio < 1.0 || ratio > 1.45) warning = `The photo is ${size.width} × ${size.height}. It is shown in an upright frame (${PHOTO_SPEC.width} × ${PHOTO_SPEC.height} shape), so its sides or top and bottom will be cropped.`;
@@ -536,14 +524,14 @@ module.exports = function registerSiteContent(app, { db, STORAGE_PATH, sniffFile
       destination: (req, file, cb) => fs.mkdir(BANNER_DIR, { recursive: true }, (err) => cb(err, BANNER_DIR)),
       filename: (req, file, cb) => cb(null, `incoming_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.tmp`),
     }),
-    limits: { fileSize: MAX_BANNER_BYTES, files: 1 },
+    limits: { files: 1 },
     fileFilter: (req, file, cb) => (/\.(jpe?g|png|webp)$/i.test(file.originalname)
       ? cb(null, true) : cb(bad('Banners must be JPEG, PNG or WebP images'))),
   }).single('image');
 
   app.post('/api/admin/site-banners/:slot/image', (req, res, next) => upload(req, res, (err) => {
     if (!err) return next();
-    const message = err.code === 'LIMIT_FILE_SIZE' ? `Banner images can be at most ${MAX_BANNER_BYTES / 1024 / 1024} MB` : err.message;
+    const message = err.message;
     res.status(400).json({ error: message });
   }), route(async (req, res) => {
     const tmp = req.file && req.file.path;

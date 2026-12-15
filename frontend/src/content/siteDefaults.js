@@ -146,7 +146,7 @@ const team = {
   sections: {
     members: {
       kind: 'members', label: 'Team members — சுவடியியல் புலக்குழு',
-      help: 'One member per row, shown on the page from top to bottom in this order: photo, post, name. Photos are shown in an upright frame (recommended 600 × 720 pixels, JPEG / PNG / WebP, up to 8 MB).',
+      help: 'One member per row, shown on the page from top to bottom in this order: photo, post, name. Photos are shown in an upright frame (recommended 600 × 720 pixels; JPEG / PNG / WebP of any size).',
       rows: [
         m('/images/team/director.jpg', 'பேராசிரியர் இரா. சந்திரசேகரன்', 'Prof. Ra. Chandrasekaran', 'இயக்குநர்', 'Director'),
         m('/images/registrar.png', 'முனைவர் ரெ. புவனேஸ்வரி', 'Dr. Re. Bhuvaneswari', 'பதிவாளர்', 'Registrar'),
