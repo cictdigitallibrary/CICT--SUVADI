@@ -261,15 +261,66 @@ module.exports = function registerSiteContent(app, { db, STORAGE_PATH, sniffFile
       published_at TIMESTAMPTZ,
       updated_by TEXT
     )`);
+    // CREATE TABLE IF NOT EXISTS leaves an existing table as it is. If the database already
+    // had one of these tables in another shape, reading could work while every save failed
+    // (missing column, or no unique key for ON CONFLICT). Add what is missing; nothing is
+    // dropped or changed, and nothing happens when the table is already right.
+    await repairTable('site_content', ['page_key', 'item_key'], {
+      page_key: 'TEXT', item_key: 'TEXT', kind: 'TEXT', draft: 'JSONB', published: 'JSONB',
+      draft_updated_at: 'TIMESTAMPTZ', published_at: 'TIMESTAMPTZ', updated_by: 'TEXT',
+    });
+    await repairTable('site_banners', ['slot_key'], {
+      slot_key: 'TEXT', draft: 'JSONB', published: 'JSONB',
+      draft_updated_at: 'TIMESTAMPTZ', published_at: 'TIMESTAMPTZ', updated_by: 'TEXT',
+    });
   })().catch((e) => console.error('Site content tables:', e.message));
+
+  async function repairTable(table, keyCols, columns) {
+    try {
+      const { rows } = await db.query('SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1', [table]);
+      const have = new Set(rows.map((r) => r.column_name));
+      for (const [col, type] of Object.entries(columns)) {
+        if (have.has(col)) continue;
+        await db.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${type}`);
+        console.warn(`Site content: added missing column ${table}.${col}`);
+      }
+      // A CHECK on `kind` from an earlier version of this table (the live database had
+      // CHECK (kind IN ('field', 'region'))) refuses every kind saved now, so every save
+      // failed. Remove such a check; the routes accept only the kinds in KINDS anyway.
+      if (columns.kind) {
+        const checks = await db.query(`SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+          WHERE conrelid = $1::regclass AND contype = 'c'`, [table]);
+        for (const { conname, def } of checks.rows) {
+          if (!/\bkind\b/.test(def) || [...KINDS].every((k) => def.includes(`'${k}'`))) continue;
+          await db.query(`ALTER TABLE ${table} DROP CONSTRAINT "${conname.replace(/"/g, '""')}"`);
+          console.warn(`Site content: removed check ${conname} on ${table} (${def}); it refused the kinds ${[...KINDS].join(', ')}`);
+        }
+      }
+      // ON CONFLICT (keyCols) needs a unique key on exactly those columns
+      const uniq = await db.query(`SELECT 1 FROM pg_index i
+        WHERE i.indrelid = $1::regclass AND i.indisunique
+          AND (SELECT array_agg(a.attname::text ORDER BY a.attname) FROM pg_attribute a
+               WHERE a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)) = $2::text[]`,
+      [table, [...keyCols].sort()]);
+      if (!uniq.rows.length) {
+        await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${table}_key_uq ON ${table} (${keyCols.join(', ')})`);
+        console.warn(`Site content: added unique key on ${table} (${keyCols.join(', ')})`);
+      }
+    } catch (e) {
+      console.error(`Site content: table ${table} has an unexpected layout and could not be repaired:`, e.message);
+    }
+  }
 
   const who = (req) => (req.user && req.user.username) || 'admin';
   const noStore = (res) => res.set('Cache-Control', 'no-store, max-age=0');
   const route = (fn) => async (req, res) => {
     try { await ready; await fn(req, res); } catch (e) {
       const status = e.status || 500;
-      if (status >= 500) console.error('Site content:', e.message);
-      res.status(status).json({ error: status >= 500 ? 'Could not complete the request' : e.message });
+      if (status >= 500) console.error(`Site content: ${req.method} ${req.path}:`, e.message);
+      // Admins (signed in; these routes are behind adminAuth) see the actual reason, so a
+      // failing save or publish can be diagnosed from the message; visitors never do.
+      const admin = req.originalUrl.startsWith('/api/admin/');
+      res.status(status).json({ error: status < 500 ? e.message : admin ? `Could not complete the request: ${e.message}` : 'Could not complete the request' });
     }
   };
   const checkKeys = (...keys) => { for (const k of keys) if (!KEY.test(String(k || ''))) throw bad('Invalid key'); };

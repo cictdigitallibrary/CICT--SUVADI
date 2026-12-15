@@ -70,6 +70,9 @@ const WEBINC_PATH  = path.join(__dirname, '..', 'webinc');
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors());
 app.use(morgan('dev'));
+// Page Content saves carry up to 300 KB of text per language (lib/siteContent.js MAX_BODY);
+// the default 100 KB JSON limit would refuse a long section before it reached the route.
+app.use('/api/admin/site-content', express.json({ limit: '1mb' }));
 app.use(express.json());
 
 // The live IIS server refuses PUT and DELETE itself (405, "Allow: GET, HEAD, OPTIONS,

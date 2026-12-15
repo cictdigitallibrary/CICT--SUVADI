@@ -83,15 +83,16 @@ const classicalTextsList = {
 const searchIntro = (lang) => {
   const ta = lang === 'ta';
   const parts = [
+    // Uploaded-manuscripts register first, then the introduction, steps and search notes
+    `<h3>${ta ? 'இந்த சுவடித் தேடலில் பதிவேற்றம் செய்யப்பட்டடுள்ள ஓலைச்சுவடிகள் விபரம்:' : 'Details of palm-leaf manuscripts uploaded in this search:'}</h3>`,
+    `<table><thead><tr>${(ta ? ['நூல் தலைப்பு', 'செவ்வியல் நூல்', 'செம்மொழி நிறுவனக் குறுந்தகடு எண்', 'எண்ணிக்கை'] : ['Book Title', 'Classical Text', 'CICT CD Number', 'Count']).map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${
+      X.searchTable.map(r => `<tr><td>${esc(ta ? r.title_ta : r.title_en)}</td><td>${esc(ta ? r.text_ta : r.text_en)}</td><td>${esc(ta ? r.cd_ta : r.cd_en)}</td><td>${esc(r.count)}</td></tr>`).join('')}</tbody></table>`,
+    p(ta ? 'மேலும் பல மின்படியாக்கப்பட்ட சுவடிகள், இத்தேடலில் பதிவேற்றம் செய்யப்படும்.' : 'More digitized manuscripts will be uploaded in this search.'),
     p('ஆய்வாளர்கள் எளிதாகச் செவ்வியல் சுவடிகளைப் படிப்பதற்கும், பாடவேறுபாடு கண்டறிவதற்கும் ஏற்றவாறு இணைய வழிச் சுவடித் தேடலில் பாடலின் எண்ணிட்டுத் தேடும் வசதியும் பாடலின் குறிப்பிட்ட ஏதெனும் ஒரு சொல்லைக் கொண்டு தேடும் முறையும் உருவாக்கப்பட்டுள்ளது.'),
     p('To enable researchers to easily read classical manuscripts and identify textual variations, an online manuscript search has been developed with the facility to search by entering the song number and a method to search using any specific word from the song.'),
     `<ol>${X.searchSteps.map(s => `<li>${esc(s.ta)}<br><small>${esc(s.en)}</small></li>`).join('')}</ol>`,
     '<h3>தேடல் குறிப்புகள் / Search Notes:</h3>',
     X.searchNotes.map((n, i) => p(`<strong>${i + 1}. ${esc(n.ta_title)}</strong> ${esc(n.ta)}`) + p(`<small><strong>${esc(n.en_title)}</strong> ${esc(n.en)}</small>`)).join(''),
-    `<h3>${ta ? 'இந்த சுவடித் தேடலில் பதிவேற்றம் செய்யப்பட்டடுள்ள ஓலைச்சுவடிகள் விபரம்:' : 'Details of palm-leaf manuscripts uploaded in this search:'}</h3>`,
-    `<table><thead><tr>${(ta ? ['நூல் தலைப்பு', 'செவ்வியல் நூல்', 'செம்மொழி நிறுவனக் குறுந்தகடு எண்', 'எண்ணிக்கை'] : ['Book Title', 'Classical Text', 'CICT CD Number', 'Count']).map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${
-      X.searchTable.map(r => `<tr><td>${esc(ta ? r.title_ta : r.title_en)}</td><td>${esc(ta ? r.text_ta : r.text_en)}</td><td>${esc(ta ? r.cd_ta : r.cd_en)}</td><td>${esc(r.count)}</td></tr>`).join('')}</tbody></table>`,
-    p(ta ? 'மேலும் பல மின்படியாக்கப்பட்ட சுவடிகள், இத்தேடலில் பதிவேற்றம் செய்யப்படும்.' : 'More digitized manuscripts will be uploaded in this search.'),
   ];
   return parts.join('');
 };
