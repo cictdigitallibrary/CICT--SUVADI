@@ -1457,6 +1457,7 @@ app.post('/api/admin/songs', withUpload(uploadSong.single('image')), async (req,
   const tmp = req.file && req.file.path;
   const insertedIds = [];
   let storedName = '';    // "<primaryId>_<name>", shared by every row of this upload
+  let fileStored = false; // this request stored storedName (false when an existing image is reused)
   try {
     const cid = parseInt(req.body.cid, 10);
     if (!Number.isInteger(cid) || cid <= 0) { if (tmp) await removeQuietly(tmp); return res.status(400).json({ error: 'cid is required' }); }
@@ -1470,41 +1471,75 @@ app.post('/api/admin/songs', withUpload(uploadSong.single('image')), async (req,
     const filetype = req.file ? await checkScan(tmp) : '';
     if (req.file && !filetype) return res.status(400).json({ error: NOT_A_SCAN });
     const originalName = req.file ? safeFileName(req.file.originalname) : '';
-    let primaryId = null;   // first row owns the physical file
+    let pairs = rawFids.map((f, i) => ({ fid: parseInt(f, 10) || 0, fname: rawFnames[i] || '' }));
 
-    for (let i = 0; i < rawFids.length; i++) {
-      const fid   = parseInt(rawFids[i], 10) || 0;
-      const fname = rawFnames[i] || '';
-      // Rows after the first point to the first row's file via group_id
-      const groupId = (i === 0) ? 0 : primaryId;
+    // Bulk upload (admin BulkManuscriptUpload, bulk=1) never adds a duplicate, also when a whole
+    // folder is uploaded again: songs whose number is already in this sub-category are left out,
+    // and an image already stored here (same file name) is not stored a second time — the new
+    // songs are attached to the stored image instead.
+    const skipped = [];
+    let reuse = null;       // { id, filename, filetype } of the image already stored here
+    if (req.body.bulk === '1') {
+      const { rows: have } = await db.query(
+        'SELECT DISTINCT fid FROM sv_songs WHERE cid = $1 AND trash = 0 AND fid = ANY($2::int[])',
+        [cid, pairs.map(p => p.fid)]);
+      const taken = new Set(have.map(r => Number(r.fid)));
+      pairs = pairs.filter(p => {
+        if (taken.has(p.fid)) { skipped.push(p.fid); return false; }
+        taken.add(p.fid);   // the same number twice in one request is saved once
+        return true;
+      });
+      if (!pairs.length) {
+        if (tmp) await removeQuietly(tmp);
+        return res.json({ ids: [], skipped, filename: '' });
+      }
+      if (req.file) {
+        const esc = originalName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const { rows: imgs } = await db.query(
+          `SELECT id, filename, filetype FROM sv_songs
+            WHERE cid = $1 AND COALESCE(group_id, 0) = 0 AND filename ~* $2 ORDER BY id`,
+          [cid, `^[0-9]+_([0-9]{13}_)?${esc}$`]);
+        reuse = imgs.find(r => fs.existsSync(scanPath(cid, r.filename))) || null;
+        if (reuse) await removeQuietly(tmp);
+      }
+    }
+    let primaryId = null;   // first row owns the physical file
+    if (reuse) storedName = reuse.filename;
+
+    for (let i = 0; i < pairs.length; i++) {
+      const { fid, fname } = pairs[i];
+      // Rows after the first point to the first row's file via group_id; rows added to an
+      // image that is already stored point to that image's record
+      const groupId = reuse ? reuse.id : (i === 0) ? 0 : primaryId;
 
       const { rows } = await db.query(
         `INSERT INTO sv_songs (cid, fid, fname, filename, filetype, description, author, group_id, status, upload_date)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS'))
          RETURNING id`,
-        [cid, fid, fname, storedName, filetype || 'image/jpeg', fname, 'System', groupId, status]
+        [cid, fid, fname, storedName, (reuse && reuse.filetype) || filetype || 'image/jpeg', fname, 'System', groupId, status]
       );
       const newId = rows[0].id;
       insertedIds.push(newId);
 
-      if (i === 0) {
+      if (i === 0 && !reuse) {
         primaryId = newId;
         if (req.file) {
           storedName = `${primaryId}_${originalName}`;
           await fs.promises.rename(tmp, scanPath(cid, storedName));
+          fileStored = true;
           await db.query('UPDATE sv_songs SET filename = $1 WHERE id = $2', [storedName, primaryId]);
           cacheSetImage(cid, storedName);
         }
       }
     }
-    res.json({ ids: insertedIds, id: insertedIds[0], filename: storedName });
+    res.json({ ids: insertedIds, id: insertedIds[0], filename: storedName, skipped, reused_image: !!reuse });
   } catch (e) {
     // All or nothing: a failure part-way (e.g. the share refused the file) must not
     // leave records behind that show no scan — remove what this request created
     if (tmp) await removeQuietly(tmp);
     if (insertedIds.length) {
       await db.query('DELETE FROM sv_songs WHERE id = ANY($1::int[])', [insertedIds]).catch(err => console.error('Upload rollback failed:', err.message));
-      if (storedName) { await removeQuietly(scanPath(parseInt(req.body.cid, 10), storedName)); cacheDeleteImage(parseInt(req.body.cid, 10), storedName); }
+      if (storedName && fileStored) { await removeQuietly(scanPath(parseInt(req.body.cid, 10), storedName)); cacheDeleteImage(parseInt(req.body.cid, 10), storedName); }
     }
     res.status(500).json({ error: e.message });
   }

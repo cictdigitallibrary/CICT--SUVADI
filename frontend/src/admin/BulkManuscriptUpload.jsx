@@ -23,7 +23,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
-import { FolderOpen, FileText, ScanText, Upload, AlertTriangle, CheckCircle2, Loader2, XCircle } from 'lucide-react';
+import { FolderOpen, FileText, ScanText, Upload, AlertTriangle, CheckCircle2, Loader2, XCircle, Image as ImageIcon } from 'lucide-react';
 
 const SCAN_FILE = /\.(jpe?g|webp|gif|bmp|avif)$/i;
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
@@ -58,6 +58,26 @@ const asText = list => {
     s = p = n;
   }
   return parts.join(', ');
+};
+
+/* ── files from a dropped folder ── */
+// Dragging a folder onto the page reads it without the browser's "Upload N files to this
+// site?" question that a folder picker (webkitdirectory) always shows in Chrome / Edge.
+const readEntry = entry => new Promise(resolve => {
+  if (!entry) return resolve([]);
+  if (entry.isFile) return entry.file(f => resolve([f]), () => resolve([]));
+  if (!entry.isDirectory) return resolve([]);
+  const reader = entry.createReader(), all = [];
+  const next = () => reader.readEntries(async batch => {
+    if (!batch.length) { const nested = await Promise.all(all.map(readEntry)); return resolve(nested.flat()); }
+    all.push(...batch); next();
+  }, () => resolve([]));
+  next();
+});
+const filesFromDrop = async dt => {
+  const entries = [...(dt.items || [])].map(it => it.webkitGetAsEntry?.()).filter(Boolean);
+  if (entries.length) return (await Promise.all(entries.map(readEntry))).flat();
+  return [...(dt.files || [])];
 };
 
 /* ── label cut-out (browser) ── */
@@ -164,15 +184,22 @@ export default function BulkManuscriptUpload({ api, cid, status, footer, onUploa
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const abort = useRef(null);
+  const busy = phase === 'reading' || phase === 'uploading';
   useEffect(() => () => abort.current?.abort(), []);
 
   const reset = () => { setItems([]); setSongs(null); setDocWarnings([]); setPhase(''); setProgress(''); setError(''); };
 
-  const pickFolder = e => {
-    const all = [...(e.target.files || [])];
-    setImages(all.filter(f => SCAN_FILE.test(f.name)).sort(byName));
+  const [dragOver, setDragOver] = useState(false);
+  const takeImages = all => {
+    const seen = new Set();   // the same file name twice (e.g. in two sub-folders) is used once
+    setImages(all.filter(f => SCAN_FILE.test(f.name) && !seen.has(f.name.toLowerCase()) && seen.add(f.name.toLowerCase())).sort(byName));
     reset();
-    e.target.value = '';
+  };
+  const pickImages = e => { takeImages([...(e.target.files || [])]); e.target.value = ''; };
+  const dropImages = async e => {
+    e.preventDefault(); setDragOver(false);
+    if (busy) return;
+    takeImages(await filesFromDrop(e.dataTransfer));
   };
   const readFiles = async () => {
     setError('');
@@ -243,7 +270,6 @@ export default function BulkManuscriptUpload({ api, cid, status, footer, onUploa
 
   const upload = async () => {
     if (!plan || !plan.toSave.length) return;
-    if (!window.confirm(`Upload ${plan.toSave.length} images with ${plan.songCount} songs to this sub-category?`)) return;
     const ctl = new AbortController(); abort.current = ctl;
     setPhase('uploading'); setError('');
     let done = 0, failed = 0;
@@ -254,11 +280,15 @@ export default function BulkManuscriptUpload({ api, cid, status, footer, onUploa
         const fd = new FormData();
         fd.append('cid', cid);                    // before the file: the server needs it first
         fd.append('status', status ?? 1);
+        fd.append('bulk', '1');                   // server: never add a song number or image twice
         fd.append('image', r.file);
         for (const n of r.upload) { fd.append('fid', String(n)); fd.append('fname', songs.get(n)); }
-        await axios.post(`${api}/songs`, fd, { signal: ctl.signal });
+        const { data } = await axios.post(`${api}/songs`, fd, { signal: ctl.signal });
         done++;
-        setItems(prev => prev.map(x => x.name === r.name ? { ...x, state: 'done' } : x));
+        const note = !data?.ids?.length ? 'already there — nothing added'
+          : data.reused_image ? 'image already stored — new songs added to it'
+          : data.skipped?.length ? `already there, skipped: ${asText(data.skipped)}` : '';
+        setItems(prev => prev.map(x => x.name === r.name ? { ...x, state: 'done', note } : x));
         setExisting(prev => new Set([...prev, ...r.upload]));
       } catch (e) {
         if (axios.isCancel(e)) break;
@@ -273,7 +303,6 @@ export default function BulkManuscriptUpload({ api, cid, status, footer, onUploa
     onUploaded?.();
   };
 
-  const busy = phase === 'reading' || phase === 'uploading';
   const fileCls = 'flex items-center gap-2 px-4 py-2.5 rounded-xl bg-maroon/8 text-maroon text-xs font-black uppercase tracking-wide cursor-pointer hover:bg-maroon/15 transition-all';
 
   return (
@@ -283,11 +312,21 @@ export default function BulkManuscriptUpload({ api, cid, status, footer, onUploa
         <p className="text-[10px] font-black text-maroon/50 uppercase tracking-[0.2em]">கோப்புகள் / Files</p>
 
         <div>
-          <p className="text-[10px] font-black text-stone/40 uppercase tracking-widest mb-2">சுவடிப் படங்கள் (கோப்புறை) / Manuscript images (folder)</p>
-          <label className={fileCls + (busy ? ' pointer-events-none opacity-50' : '')}>
-            <FolderOpen className="w-4 h-4" /> கோப்புறையைத் தேர்வு செய் / Choose folder
-            <input type="file" className="hidden" multiple webkitdirectory="" directory="" onChange={pickFolder} />
-          </label>
+          <p className="text-[10px] font-black text-stone/40 uppercase tracking-widest mb-2">சுவடிப் படங்கள் / Manuscript images</p>
+          <div
+            onDragOver={e => { e.preventDefault(); if (!busy) setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={dropImages}
+            className={`rounded-xl border-2 border-dashed px-4 py-5 text-center transition-all ${dragOver ? 'border-maroon bg-maroon/5' : 'border-stone/15 bg-white'} ${busy ? 'opacity-50 pointer-events-none' : ''}`}>
+            <FolderOpen className="w-6 h-6 mx-auto text-maroon/50 mb-1.5" />
+            <p className="text-xs font-bold text-maroon">படங்கள் உள்ள கோப்புறையை இங்கே இழுத்து விடவும் / Drag the image folder here</p>
+            <p className="text-[10px] text-stone/40 my-1.5">அல்லது / or</p>
+            <label className={fileCls + ' inline-flex'}>
+              <ImageIcon className="w-4 h-4" /> படங்களைத் தேர்வு செய் / Choose images
+              <input type="file" className="hidden" multiple accept="image/jpeg,image/webp,image/gif,image/bmp,image/avif,.jpg,.jpeg,.webp,.gif,.bmp,.avif" onChange={pickImages} />
+            </label>
+            <p className="text-[10px] text-stone/35 mt-1.5">In the window, open the folder and press Ctrl + A to select all images</p>
+          </div>
           {images.length > 0 && (
             <p className="text-[11px] text-stone/50 mt-2">{images.length} images: {images.slice(0, 6).map(f => f.name).join(', ')}{images.length > 6 ? ' …' : ''}</p>
           )}
@@ -357,7 +396,10 @@ export default function BulkManuscriptUpload({ api, cid, status, footer, onUploa
                           className="w-full bg-white border border-stone/15 rounded-md px-2 py-1 font-mono text-maroon focus:outline-none focus:ring-2 focus:ring-maroon/20" placeholder="skip" />
                       </td>
                       <td className="px-3 py-2">
-                        {r.state === 'done' ? <span className="flex items-center gap-1 text-emerald-700 font-bold"><CheckCircle2 className="w-3.5 h-3.5" /> saved</span>
+                        {r.state === 'done' ? <>
+                              <span className="flex items-center gap-1 text-emerald-700 font-bold"><CheckCircle2 className="w-3.5 h-3.5" /> saved</span>
+                              {r.note && <p className="text-stone/45">{r.note}</p>}
+                            </>
                           : r.state === 'saving' ? <span className="flex items-center gap-1 text-maroon"><Loader2 className="w-3.5 h-3.5 animate-spin" /> saving</span>
                           : <>
                               {r.upload.length ? <span className="font-bold text-maroon">{asText(r.upload)}</span> : <span className="text-stone/35">—</span>}

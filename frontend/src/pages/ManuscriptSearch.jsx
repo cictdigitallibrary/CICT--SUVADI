@@ -578,7 +578,7 @@ const ManuscriptSearch = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.15 }}
           transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-          className="search-intro-card w-full sm:w-[90%] max-w-[1400px] mx-auto min-h-[500px]"
+          className={`search-intro-card w-full sm:w-[90%] max-w-[1400px] mx-auto min-h-[500px] ${isSearchVisible ? 'search-intro-card--open' : ''}`}
         >
           <AnimatePresence mode="wait">
             {!isSearchVisible ? (
@@ -1003,11 +1003,10 @@ const ManuscriptSearch = () => {
               </motion.div>
             )}
           </AnimatePresence>
-        </motion.div>
-      </div>
 
+      {/* Results and the manuscript viewer sit inside the same cream card as the search box */}
       {isSearchVisible && (
-        <div className="container mx-auto px-4 sm:px-6 max-w-6xl py-4 pb-10">
+        <div className="w-full max-w-5xl mx-auto pt-2">
 
           {/* ── Empty state (manuscript selected but nothing searched) ── */}
           <AnimatePresence>
@@ -1100,7 +1099,7 @@ const ManuscriptSearch = () => {
 
                     {/* Pagination for search results */}
                     {searchMeta && searchMeta.total_pages > 1 && (
-                      <div className="flex justify-center items-center gap-2 pt-6 mt-4 border-t border-maroon/8">
+                      <div className="flex flex-wrap justify-center items-center gap-2 pt-6 mt-4 border-t border-maroon/8">
                         <button
                           onClick={() => handleSearch(null, searchPage - 1)}
                           disabled={searchPage <= 1}
@@ -1158,7 +1157,7 @@ const ManuscriptSearch = () => {
                 <ResultsTable resultsList={browseResults.results} t={t} query={query} onOpen={setInlineViewerFolio} />
 
                 {/* Pagination */}
-                <div className="flex justify-center items-center gap-2 pt-5 border-t border-maroon/8">
+                <div className="flex flex-wrap justify-center items-center gap-2 pt-5 border-t border-maroon/8">
                   <button
                     onClick={() => handleBrowse(browsePage - 1)}
                     disabled={browsePage <= 1}
@@ -1205,7 +1204,7 @@ const ManuscriptSearch = () => {
 
         {/* Selected Manuscript Viewer Section (appears inline below results) */}
         {inlineViewerFolio && (
-          <div ref={viewerRef} className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 mt-8 border-t border-gold/25 pt-8">
+          <div ref={viewerRef} className="w-full max-w-5xl mx-auto mt-8 border-t border-gold/25 pt-8">
             {/* Header Area Card */}
             <div className="bg-[#FAF8F5] border border-gold/30 rounded-md shadow-sm p-3 sm:p-4 mb-4 flex items-center justify-between gap-4">
               {/* Left: dynamically selected titles in medium-sized maroon text */}
@@ -1497,6 +1496,8 @@ const ManuscriptSearch = () => {
 
           </div>
         )}
+        </motion.div>
+      </div>
 
     </div>
   );
