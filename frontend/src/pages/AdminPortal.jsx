@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import PageContentManager from '../admin/PageContentManager';
 import BannerManager from '../admin/BannerManager';
+import BulkManuscriptUpload from '../admin/BulkManuscriptUpload';
 
 // Website content tabs: their own screens and API (site-content / site-banners); the
 // book / manuscript / e-book table code below is not used for them
@@ -420,7 +421,9 @@ const AdminPortal = () => {
       setTimeout(() => setFmCatId(String(item.main_category_id || '')), 120);
     }
     if (activeTab === 'songs') {
-      // Songs use flat sub-category dropdown — no book/category cascade needed
+      // Fill the book and main-category dropdowns from the entry's sub-category
+      setFmBookId(String(item.book_id || ''));
+      setTimeout(() => setFmCatId(String(item.main_category_id || '')), 120);
       setSongRows([{ fid: String(item.fid || ''), fname: item.fname || '' }]);
     }
     if (activeTab === 'ebook-editions') {
@@ -457,6 +460,8 @@ const AdminPortal = () => {
   const handleSubmit = async e => {
     e.preventDefault();
     if (saving) return;
+    // New manuscripts are uploaded by BulkManuscriptUpload (its own Upload button)
+    if (activeTab === 'songs' && !editingItem) return;
     const problem = fileProblem();
     if (problem) { setFormError(problem); return; }
     setSaving(true); setFormError(''); setUploadPct(null);
@@ -1338,7 +1343,7 @@ const AdminPortal = () => {
               initial={{ scale: 0.92, opacity: 0, y: 16 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.92, opacity: 0, y: 16 }}
-              className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl relative z-10 overflow-hidden max-h-[90vh] flex flex-col">
+              className={`bg-white w-full ${activeTab === 'songs' && !editingItem ? 'max-w-4xl' : 'max-w-2xl'} rounded-2xl shadow-2xl relative z-10 overflow-hidden max-h-[90vh] flex flex-col`}>
               <div className="bg-maroon px-8 py-5 text-white flex items-center justify-between shrink-0">
                 <div>
                   <h3 className="text-lg font-cinzel font-bold tracking-widest">
@@ -1399,8 +1404,39 @@ const AdminPortal = () => {
                   </div>
                 )}
 
-                {/* ─ MANUSCRIPTS / SONGS ─ */}
-                {activeTab === 'songs' && (
+                {/* ─ MANUSCRIPTS / SONGS: new entries — Book → Main Category → Sub Category, then a
+                     folder of leaf images + the .docx of song texts, matched by the numbers on each leaf ─ */}
+                {activeTab === 'songs' && !editingItem && (
+                  <div className="space-y-6">
+                    <div className="border border-stone/10 rounded-xl p-5 space-y-4 bg-stone/[0.015]">
+                      <p className="text-[10px] font-black text-maroon/50 uppercase tracking-[0.2em]">
+                        கோப்பின் தகவல்கள் / File Details
+                      </p>
+                      <Field label="நூல் / Book">
+                        <BookSelect required books={books} value={fmBookId}
+                          onChange={v => { setFmBookId(v); set('cid', ''); }}
+                          placeholder="--ஒரு நூலினை தேர்வு செய்--" />
+                      </Field>
+                      <Field label="முதல் பிரிவு / Main Category">
+                        <CatSelect required cats={cats} value={fmCatId}
+                          onChange={v => { setFmCatId(v); set('cid', ''); }}
+                          placeholder={fmBookId ? '--ஒரு முதல் பிரிவினை தேர்வு செய்--' : '--முதலில் நூலினை தேர்வு செய்--'} />
+                      </Field>
+                      <Field label="துணை பிரிவு / Sub Category">
+                        <SubCatSelect required subcats={subcats} value={fd.cid}
+                          onChange={v => set('cid', v)}
+                          placeholder={fmCatId ? '--ஒரு பிரிவினை தேர்வு செய்--' : '--முதலில் முதல் பிரிவினை தேர்வு செய்--'} />
+                      </Field>
+                    </div>
+                    {/* keyed by sub-category: choosing another one starts afresh */}
+                    <BulkManuscriptUpload key={fd.cid || 'none'} api={API} cid={fd.cid || ''} status={fd.status}
+                      footer={<StatusToggle value={fd.status} onChange={v => set('status', v)} />}
+                      onUploaded={refresh} onClose={closeModal} />
+                  </div>
+                )}
+
+                {/* ─ MANUSCRIPTS / SONGS: editing one existing entry ─ */}
+                {activeTab === 'songs' && editingItem && (
                   <div className="space-y-6">
 
                     {/* 1. கோப்பினை தேர்ந்தெடு / Select a File */}
@@ -1426,13 +1462,25 @@ const AdminPortal = () => {
                         கோப்பின் தகவல்கள் / File Details
                       </p>
 
-                      {/* 2. துணை பிரிவு / Sub Category — flat dropdown (all sub-categories) */}
+                      {/* 2. நூல் → முதல் பிரிவு narrow the sub-category list (all sub-categories until a main category is chosen) */}
+                      <Field label="நூல் / Book">
+                        <BookSelect books={books} value={fmBookId}
+                          onChange={v => { setFmBookId(v); set('cid', ''); }}
+                          placeholder="--ஒரு நூலினை தேர்வு செய்--" />
+                      </Field>
+                      <Field label="முதல் பிரிவு / Main Category">
+                        <CatSelect cats={cats} value={fmCatId}
+                          onChange={v => { setFmCatId(v); set('cid', ''); }}
+                          placeholder={fmBookId ? '--ஒரு முதல் பிரிவினை தேர்வு செய்--' : '--முதலில் நூலினை தேர்வு செய்--'} />
+                      </Field>
+
+                      {/* 3. துணை பிரிவு / Sub Category */}
                       <Field label="துணை பிரிவு / Sub Category">
                         <select required value={fd.cid || ''}
                           onChange={e => set('cid', e.target.value)}
                           className={InputCls + ' font-bold'}>
                           <option value="">--ஒரு பிரிவினை தேர்வு செய்--</option>
-                          {allSubcats.map(s => (
+                          {(fmCatId ? subcats : allSubcats).map(s => (
                             <option key={s.id} value={s.id}>{s.name}</option>
                           ))}
                         </select>
@@ -1594,14 +1642,14 @@ const AdminPortal = () => {
                 )}
 
                 {/* Why the last save failed (server's message) */}
-                {formError && (
+                {formError && !(activeTab === 'songs' && !editingItem) && (
                   <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold">
                     {formError}
                   </div>
                 )}
 
-                {/* Status + submit */}
-                <div className="pt-2 border-t border-stone/8 flex items-center gap-4">
+                {/* Status + submit (new manuscripts have their own, in BulkManuscriptUpload) */}
+                {!(activeTab === 'songs' && !editingItem) && <div className="pt-2 border-t border-stone/8 flex items-center gap-4">
                   <StatusToggle value={fd.status} onChange={v => set('status', v)} />
                   <div className="flex gap-3 flex-1">
                     <button type="submit" disabled={saving}
@@ -1616,7 +1664,7 @@ const AdminPortal = () => {
                       Cancel
                     </button>
                   </div>
-                </div>
+                </div>}
               </form>
             </motion.div>
           </div>

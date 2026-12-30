@@ -1115,6 +1115,11 @@ require('./lib/siteContent')(app, { db, STORAGE_PATH, sniffFile, jwt, JWT_SECRET
 // Feedback tab: its own table and routes. The public POST /api/feedback is outside /api/admin.
 require('./lib/feedback')(app, { db });
 
+// Bulk manuscript upload helpers for the admin Manuscripts form: reads the song-number label
+// on a leaf image (OCR) and splits a .docx into numbered songs. Saving still goes through
+// POST /api/admin/songs below.
+require('./lib/manuscriptImport')(app, { multer });
+
 // ── DASHBOARD STATS ──────────────────────────────────────────────────────────
 app.get('/api/admin/dashboard-stats', async (req, res) => {
   try {
