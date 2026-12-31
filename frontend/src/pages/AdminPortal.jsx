@@ -19,6 +19,7 @@ import {
 import PageContentManager from '../admin/PageContentManager';
 import BannerManager from '../admin/BannerManager';
 import BulkManuscriptUpload from '../admin/BulkManuscriptUpload';
+import FeedbackReply from '../admin/FeedbackReply';
 
 // Website content tabs: their own screens and API (site-content / site-banners); the
 // book / manuscript / e-book table code below is not used for them
@@ -978,7 +979,14 @@ const AdminPortal = () => {
                             <span className="text-xs text-stone/70 block max-w-[180px] truncate">{item.designation}</span>
                             <span className="text-[10px] text-stone/40 block max-w-[180px] truncate">{item.institution}</span>
                           </Td>
-                          <Td><span className="text-xs text-stone/60 block max-w-[170px] min-[1360px]:max-w-[260px] truncate">{item.comment}</span></Td>
+                          <Td>
+                            <span className="text-xs text-stone/60 block max-w-[170px] min-[1360px]:max-w-[260px] truncate">{item.comment}</span>
+                            {item.reply_count > 0 && (
+                              <span className="inline-flex items-center gap-1 mt-1 text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
+                                Replied{item.reply_count > 1 ? ` ×${item.reply_count}` : ''}
+                              </span>
+                            )}
+                          </Td>
                           <Td>
                             <span className="text-[10px] text-stone/50 whitespace-nowrap block">{new Date(item.created_at).toLocaleDateString('en-IN')}</span>
                             <span className="text-[10px] text-stone/35 whitespace-nowrap block">{new Date(item.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -1317,6 +1325,8 @@ const AdminPortal = () => {
                   <p className="text-[10px] font-black text-stone/35 uppercase tracking-widest mb-2">கருத்து / Comment</p>
                   <p className="text-sm text-stone/75 leading-relaxed whitespace-pre-wrap break-words bg-stone/[0.03] rounded-xl p-4">{feedbackDetail.comment}</p>
                 </div>
+                {/* Reply: emailed to the address given in the feedback */}
+                <FeedbackReply key={feedbackDetail.id} api={API} feedback={feedbackDetail} onSent={fetchData} />
                 <div className="flex gap-3 pt-2">
                   <button onClick={() => { setFeedbackRead(feedbackDetail.id, false); setFeedbackDetail(null); }}
                     className="flex-1 bg-gold/15 text-maroon py-2.5 rounded-xl font-black text-[11px] uppercase tracking-widest hover:bg-gold/30 transition-all">

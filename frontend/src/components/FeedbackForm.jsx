@@ -126,7 +126,7 @@ export default function FeedbackForm() {
 
       <button type="submit" disabled={status === 'sending'}
         className="w-full bg-maroon text-white py-3.5 rounded-xl font-bold tracking-wide hover:bg-gold hover:text-maroon transition-all shadow-lg disabled:opacity-60 disabled:cursor-wait">
-        {status === 'sending' ? t('அனுப்பப்படுகிறது…', 'Sending…') : t('சமர்ப்பி', 'Submit')}
+        {status === 'sending' ? t('அனுப்பப்படுகிறது…', 'Sending…') : t('சமர்ப்பிக்க', 'Submit')}
       </button>
     </form>
   );

@@ -10,10 +10,17 @@
  *
  * Public:  POST /api/feedback
  * Admin:   GET /api/admin/feedback, GET /api/admin/feedback/export (CSV),
- *          PUT /api/admin/feedback/:id/read, DELETE /api/admin/feedback/:id
+ *          PUT /api/admin/feedback/:id/read, DELETE /api/admin/feedback/:id,
+ *          GET /api/admin/feedback/:id/replies, POST /api/admin/feedback/:id/reply
+ *          (the reply is emailed to the address given in the feedback — lib/mailer.js —
+ *          and kept in `feedback_replies`)
  *          (registered after the /api/admin sign-in check in index.js)
  */
 const { extractIp } = require('../analytics');
+const { sendMail, isConfigured: mailConfigured } = require('./mailer');
+
+const REPLY_LIMIT = 10000;
+const escHtml = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const LIMITS = { name: 200, email: 254, phone: 20, designation: 200, institution: 300, comment: 5000 };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -82,6 +89,16 @@ module.exports = function registerFeedback(app, { db }) {
       created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`)
     .then(() => db.query('CREATE INDEX IF NOT EXISTS feedback_created_at_idx ON feedback (created_at DESC)'))
+    // Replies sent from the admin Feedback tab (several per feedback possible)
+    .then(() => db.query(`CREATE TABLE IF NOT EXISTS feedback_replies (
+      id           SERIAL PRIMARY KEY,
+      feedback_id  INTEGER NOT NULL REFERENCES feedback(id) ON DELETE CASCADE,
+      message      TEXT NOT NULL,
+      sent_to      TEXT NOT NULL,
+      sent_by      TEXT,
+      sent_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`))
+    .then(() => db.query('CREATE INDEX IF NOT EXISTS feedback_replies_feedback_idx ON feedback_replies (feedback_id, sent_at)'))
     .catch(e => console.error('Feedback table ensure error:', e.message));
 
   // ── Public: submit ──────────────────────────────────────────────────────────
@@ -133,12 +150,15 @@ module.exports = function registerFeedback(app, { db }) {
       const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
       const { where, params } = whereClause(req.query);
       const [rows, count, unread] = await Promise.all([
-        db.query(`SELECT * FROM feedback ${where} ORDER BY created_at DESC, id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        db.query(`SELECT f.*,
+                    (SELECT COUNT(*)::int FROM feedback_replies r WHERE r.feedback_id = f.id) AS reply_count,
+                    (SELECT MAX(r.sent_at) FROM feedback_replies r WHERE r.feedback_id = f.id) AS last_reply_at
+                     FROM feedback f ${where} ORDER BY f.created_at DESC, f.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
           [...params, limit, (page - 1) * limit]),
         db.query(`SELECT COUNT(*)::int AS c FROM feedback ${where}`, params),
         db.query('SELECT COUNT(*)::int AS c FROM feedback WHERE is_read = false'),
       ]);
-      res.json({ rows: rows.rows, total: count.rows[0].c, unread: unread.rows[0].c });
+      res.json({ rows: rows.rows, total: count.rows[0].c, unread: unread.rows[0].c, mail_configured: mailConfigured() });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
@@ -167,6 +187,62 @@ module.exports = function registerFeedback(app, { db }) {
       const r = await db.query('UPDATE feedback SET is_read = $1 WHERE id = $2', [read, id]);
       if (!r.rowCount) return res.status(404).json({ error: 'Feedback not found' });
       res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Replies already sent for one feedback, oldest first
+  app.get('/api/admin/feedback/:id/replies', async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!id) return res.status(400).json({ error: 'Invalid id' });
+      const { rows } = await db.query(
+        'SELECT id, message, sent_to, sent_by, sent_at FROM feedback_replies WHERE feedback_id = $1 ORDER BY sent_at, id', [id]);
+      res.json({ rows, mail_configured: mailConfigured() });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Email a reply to the address given in the feedback; it is recorded only once it was sent
+  app.post('/api/admin/feedback/:id/reply', async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!id) return res.status(400).json({ error: 'Invalid id' });
+      const message = clean(req.body && req.body.message, true);
+      if (!message) return res.status(400).json({ error: 'Please write the reply first.' });
+      if (message.length > REPLY_LIMIT) return res.status(400).json({ error: `The reply is too long (at most ${REPLY_LIMIT} characters).` });
+      const { rows: [fb] } = await db.query('SELECT * FROM feedback WHERE id = $1', [id]);
+      if (!fb) return res.status(404).json({ error: 'Feedback not found' });
+      if (!EMAIL.test(fb.email)) return res.status(400).json({ error: 'This feedback has no valid email address to reply to.' });
+
+      const sentOn = new Date(fb.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
+      const subject = 'சுவடி – உங்கள் கருத்துக்குப் பதில் / Reply to your feedback – Suvadi, CICT';
+      const signature = 'சுவடியியல் புலம் / Faculty of Manuscriptology\nசெம்மொழித் தமிழாய்வு மத்திய நிறுவனம் / Central Institute of Classical Tamil, Chennai\nhttps://suvadi.cict.in';
+      const text = `${fb.name},\n\n${message}\n\n—\n${signature}\n\n` +
+        `உங்கள் கருத்து / Your feedback (${sentOn}):\n> ${fb.comment.split('\n').join('\n> ')}`;
+      const html = `<div style="font-family:Arial,'Noto Sans Tamil',sans-serif;font-size:15px;line-height:1.6;color:#2b2420">
+        <p>${escHtml(fb.name)},</p>
+        <div style="white-space:pre-wrap">${escHtml(message)}</div>
+        <p style="margin-top:24px;color:#5c0a0a;font-size:13px">—<br>${signature.split('\n').map(escHtml).join('<br>')}</p>
+        <div style="margin-top:24px;padding:12px 16px;border-left:3px solid #c9973b;background:#faf6ee;color:#6b6058;font-size:13px">
+          <div style="font-weight:bold;margin-bottom:6px">உங்கள் கருத்து / Your feedback (${escHtml(sentOn)}):</div>
+          <div style="white-space:pre-wrap">${escHtml(fb.comment)}</div>
+        </div></div>`;
+
+      try {
+        await sendMail({ to: fb.email, subject, text, html });
+      } catch (err) {
+        console.error('[feedback] reply email failed:', err.message);
+        const notSet = err.code === 'MAIL_NOT_CONFIGURED';
+        return res.status(notSet ? 503 : 502).json({
+          error: notSet ? err.message : `The email could not be sent: ${err.message}`,
+          mail_configured: !notSet,
+        });
+      }
+      const by = (req.user && (req.user.username || req.user.email)) || null;
+      const { rows: [saved] } = await db.query(
+        `INSERT INTO feedback_replies (feedback_id, message, sent_to, sent_by) VALUES ($1, $2, $3, $4)
+         RETURNING id, message, sent_to, sent_by, sent_at`, [id, message, fb.email, by]);
+      await db.query('UPDATE feedback SET is_read = true WHERE id = $1', [id]);
+      res.json({ success: true, reply: saved });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
