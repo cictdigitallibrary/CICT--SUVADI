@@ -562,6 +562,16 @@ const AdminPortal = () => {
     await runAction(() => axios.delete(`${API}/songs/${id}/purge`));
   };
 
+  // Trash view: permanently delete every record in the trash (images only when no other record uses them)
+  const [purgingAll, setPurgingAll] = useState(false);
+  const handlePurgeAll = async () => {
+    const n = dashStats?.trashed_songs ?? total;
+    if (!window.confirm(`Permanently delete all ${n} record(s) in the trash, with their images? This cannot be undone.\n\n(An image still used by an active record is kept for that record.)`)) return;
+    setPurgingAll(true);
+    try { await runAction(() => axios.delete(`${API}/songs/trash/all`)); }
+    finally { setPurgingAll(false); }
+  };
+
   const markContactRead = id => runAction(() => axios.put(`${API}/contacts/${id}/read`));
 
   const setFeedbackRead = (id, read = true) => runAction(() => axios.put(`${API}/feedback/${id}/read`, { read }));
@@ -686,6 +696,13 @@ const AdminPortal = () => {
                 {!showTrash && dashStats?.trashed_songs > 0 && (
                   <span className="ml-1 bg-red-500 text-white text-[8px] rounded-full w-4 h-4 flex items-center justify-center">{dashStats.trashed_songs}</span>
                 )}
+              </button>
+            )}
+            {activeTab === 'songs' && showTrash && (dashStats?.trashed_songs > 0 || total > 0) && (
+              <button onClick={handlePurgeAll} disabled={purgingAll}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-red-300 bg-red-50 text-red-600 text-[10px] font-black uppercase tracking-wider hover:bg-red-600 hover:text-white hover:border-red-600 transition-all disabled:opacity-50 disabled:cursor-wait">
+                <Trash2 className="w-3.5 h-3.5" />
+                {purgingAll ? 'Deleting…' : 'Delete All'}
               </button>
             )}
             {/* Admin accounts are not created from the panel */}

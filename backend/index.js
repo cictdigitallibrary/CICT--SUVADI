@@ -1445,12 +1445,14 @@ async function checkScan(tmp) {
 }
 const NOT_A_SCAN = 'The file is not a valid JPEG, WebP, GIF, BMP or AVIF image (its content does not match its name)';
 // Remove a scan file only when no record (in or out of the trash) still refers to it
+// Returns true when the file was no longer used (and so was removed), false when it is kept.
 async function removeScanIfUnused(cid, filename) {
-  if (!cid || !filename) return;
+  if (!cid || !filename) return false;
   const { rows: [r] } = await db.query('SELECT count(*)::int AS n FROM sv_songs WHERE cid = $1 AND filename = $2', [cid, filename]);
-  if (r.n > 0) return;
+  if (r.n > 0) return false;
   await removeQuietly(scanPath(cid, filename));
   cacheDeleteImage(cid, filename);
+  return true;
 }
 
 app.post('/api/admin/songs', withUpload(uploadSong.single('image')), async (req, res) => {
@@ -1612,6 +1614,18 @@ app.put('/api/admin/songs/:id/restore', async (req, res) => {
   try {
     await db.query('UPDATE sv_songs SET trash=0 WHERE id=$1', [req.params.id]);
     res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Trash view → "Delete All": every record in the trash is deleted permanently. Each scan
+// file goes only when no remaining record (active or not) still shows it — a leaf image
+// shared with active songs stays on the website with them.
+app.delete('/api/admin/songs/trash/all', async (req, res) => {
+  try {
+    const { rows } = await db.query('DELETE FROM sv_songs WHERE trash = 1 RETURNING cid, filename');
+    const files = [...new Map(rows.filter(r => r.filename).map(r => [`${r.cid}/${r.filename}`, r])).values()];
+    let removed = 0;
+    for (const f of files) if (await removeScanIfUnused(f.cid, f.filename)) removed++;
+    res.json({ success: true, deleted: rows.length, images_removed: removed, images_kept: files.length - removed });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.delete('/api/admin/songs/:id/purge', async (req, res) => {
